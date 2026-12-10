@@ -1071,5 +1071,6 @@ and sets `restart: "no"` — one container is one bounded job, and a restart pol
 
 `pyproject.toml`; `uv pip install` for fast installs. No browser/Playwright, no DjangoCRM.
 
-Core: `Django`, `pydantic`, `pydantic-ai-slim` (with `openai`/`anthropic`/`google`/`groq`/`mistral`/`cohere`/`bedrock` extras; `griffe` pinned `<2`), `jinja2`, `pandas`, `termcolor`, `tenacity`, `questionary`, `tendo`, `pyyaml`, `jsonpath-ng`
-ML: `scikit-learn`, `fastembed`, `huggingface_hub`, `numpy`/`joblib` (transitive)
+Core: `Django`, `pydantic`, `pydantic-ai-slim` (with `openai`/`anthropic`/`google`/`groq`/`mistral`/`cohere`/`bedrock` extras; `anthropic` and `griffe` pinned to a major), `jinja2`, `termcolor`, `tenacity`, `requests`, `urllib3` (`>=2.7`, for `Retry(retry_after_max=…)`)
+ML: `scikit-learn`, `fastembed`, `openoutlearn`, `pymc` + `nutpie` (the walk's belief), `icu4py` (the search analyzers), `numpy`/`joblib` (transitive)
+Constraints, imported nowhere: `pandas<3` and `huggingface_hub<1` are each the only upper bound on a package pymc/xarray and fastembed/tokenizers pull in. Removing one is an upgrade, not a cleanup — a fresh resolve without `pandas<3` takes pandas 3 (it passed the suite on 2026-12-10, and dropped `pytz` and `tzdata` from the install). *(`imapclient`, `tendo`, `jsonpath-ng`, `pyyaml` and `pytz` were declared and imported nowhere — leftovers from the sending leg and the daemon; removing them took three packages off every install, since the other two arrive through pandas and huggingface_hub anyway.)*
