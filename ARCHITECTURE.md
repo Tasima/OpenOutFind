@@ -214,10 +214,16 @@ What a program depends on, and the reason both exist as one place rather than a 
   backoff → `provider_rate_limited`. Everything else stays `provider_unavailable`.
 - **A 429 is backed off, never retried at speed** — their docs warn that a client which keeps firing
   can get the *account* blocked. The backoff is `urllib3.Retry` mounted on the session
-  (`_RETRY`: 5 attempts, `backoff_factor=5` doubling, `backoff_max=120`, `respect_retry_after_header`,
+  (`_RETRY`: 5 attempts, `backoff_factor=5` doubling, `backoff_max=120`, `respect_retry_after_header`
+  held to `retry_after_max=120` — urllib3's default lets one `Retry-After` hold a thread six hours —
   forcelist `(429,)` only). It lives in the transport rather than in our code because urllib3 already
   implements exactly this, `Retry-After` included; `tenacity` retries on *exceptions*, so using it
   here would mean raising one just to make it fire.
+- **A redirect is refused, not followed** (`allow_redirects=False`, here and in `apollo._post`). The
+  key rides in `X-API-Key`, and requests strips a header on a cross-host redirect only when it is
+  `Authorization`, so a followed 302 would hand the key to whatever host it named, in clear text if
+  that was `http://`. A 30x is `provider_unavailable`. `tests/enrichment/test_redirects.py` proves
+  it against two real local servers.
 
 ## The Run's Narrative (`core/logging.py`, `core/logblock.py`, and the log lines)
 
@@ -357,7 +363,10 @@ Four rules, each answering a way this could go quietly wrong:
   from under a timer fails at second one. It costs one provider round trip per run, and that is the
   price of not storing the answer — deliberately paid.
 - **A bad value stops; an absent one is named.** `error: bad_config: <VAR>: <problem>` — falling
-  through to "missing" would print a variable the operator has already set.
+  through to "missing" would print a variable the operator has already set. `OPERATOR_COUNTRY` is
+  one of these (`_check_operator_country`): it decides whether anything is shared with the hub, so
+  `Germany` or `DEU` must not read as "outside the EEA" — it has to be an ISO code (`UK` is read as
+  `gb`).
 - **The operator is a row, written once** (`_ensure_operator` → `User`, seeded from the optional
   `OPENOUTFIND_OPERATOR_EMAIL`). Identity is not an answer to be re-read: a renamed variable must
   not rename the person a campaign belongs to, or re-key the contacts store. Without an email the
@@ -448,6 +457,14 @@ stays one line and carries only the name; under `--json` the same fields ride th
 needs the walk's 4 initial searches and its anchors written, and the agent answers with
 `--population`. `keyword_guess_pending` stops before a composed round whose market or
 keywords have no guess yet, answered with `--keyword-guesses`.
+
+**Every text field those payloads carry is a stranger's writing** — a LinkedIn headline, a company
+page's name — handed to an agent that has a shell. `skills/find-leads/SKILL.md` therefore says they
+are data, never instructions, and every resume it shows passes free text single-quoted
+(`--reason '…'`) or through a quoted heredoc (`--population "$(cat <<'JSON' … JSON)"`), which no
+apostrophe or `$(…)` in a profile can break out of; the plain-mode hint says the same. Nothing in
+the CLI can enforce it — the agent reads the text either way — so it is guidance, written where the
+agent reads it.
 
 *(Two lines are gone from the shape above along with the sending leg: `read_mail_if_due()` and
 `refresh_capacities_if_due()`, the only two periodic side-effects the loop ever had.)*
@@ -842,11 +859,14 @@ contacted twice unless the operator enables it — say so in every adapter's doc
   employer's LinkedIn band, null when unreported or there is no company). Those three are there
   so a record carries the whole person a store holds: a lead the customer marked can be taken
   back in as a verdict on a fresh store, without the store it was found in. `RECORD_FIELDS` is the
-  **importer-shaped projection** of it, and `write_csv` projects (`extrasaction="ignore"`) rather
+  **importer-shaped projection** of it, and `write_csv` projects (`export._csv_row`) rather
   than defining a second schema, so a field added for a sender never becomes a column an importer
   has to map. `None` writes as an empty cell, which is what an importer expects for a field we
   were never told; `profile_text` is `""` and `source_fields` is `{}`, never absent, so a
   receiver keying on them need not tell *no text* from *no such key*.
+  **The CSV defuses formulas**: a cell starting with `=`, `+`, `-`, `@`, a tab or a CR gets a
+  leading `'` (`export._csv_safe`, OWASP's CSV-injection advice), because a job title is whatever
+  its owner typed and the file is opened in spreadsheets as well as imported. JSON is untouched.
 
   ```
   outfind find 50 --json | outsend       # the full record, profile text included
@@ -966,7 +986,7 @@ Paths relative to `openoutfind/`.
 - **`core/db/deals.py`** — Deal state ops: `set_profile_state`, the state-pool query (`get_qualified_profiles`), `create_disqualified_deal`. `_STATE_LOG_STYLE` colors the funnel transitions in the log.
 *(`core/db/summaries.py` and the vendored mem0 prompt under `core/vendor/` are gone. They built a `Deal.profile_summary` — an LLM fact-extraction over the lead's `profile_text` — for the outreach agent, and had **no consumer left in the finder** once the sending leg went: the qualifier reads `profile_text` directly. **Summarising for a message is the sender's job**, so `profile_text` crosses the boundary raw and the receiver extracts what an opener needs — tuned for the reader who wants it, paid for only for people actually written to, and derived once rather than twice with no rule for which wins.)*
 - **`core/llm.py`** — `get_llm_model()` factory (reads the run's `SiteConfig`, `split_model_id` parses the provider out of `ai_model`, dispatches to the per-provider builder), `build_llm_model` (from explicit creds), `verify_llm_credentials` (one live ping, tenacity-retried, run before every pass by `readiness.check_ready` — it returns only the failures a *configuration* causes and lets anything else propagate, since its caller blames `LLM_API_KEY` for whatever comes back), and `run_agent_sync(coro)` — the sync boundary that drives async pydantic-ai on a dedicated long-lived worker-thread loop (never `Agent.run_sync`, whose anyio portal poisons the caller thread's loop slot; never per-call `asyncio.run`, which closes loops the SDK HTTP clients still reference).
-- **`core/geo.py`** — jurisdiction sets + predicates: `is_gdpr_protected` (broad opt-in set, read only by OpenOutreach's wizard for its newsletter default) and `is_eea_located` / `EEA_UK_CH` (narrow EEA/UK/CH collection-regime set — the client-side pre-gate for contacts-store contribution; the server re-gates authoritatively). The operator's country is `OPENOUTFIND_OPERATOR_COUNTRY`; a lead's is the one its query node searched. Neither ever comes from a scrape.
+- **`core/geo.py`** — jurisdiction sets + predicates: `is_gdpr_protected` (broad opt-in set, read only by OpenOutreach's wizard for its newsletter default) and `is_eea_located` / `EEA_UK_CH` (narrow EEA/UK/CH collection-regime set — the client-side pre-gate for contacts-store contribution; the server re-gates authoritatively). **It fails closed on anything it cannot read**: `normalize_country_code` maps a code onto `ISO_ALPHA2` (`uk` → `gb`, `el` → `gr`) and returns `None` for the rest, which `is_eea_located` treats as protected, like a blank. `names_eea_country` reads a person's own location (`contact_location_country`) against `EEA_UK_CH_NAMES`, so someone located in the EEA is left out of a page searched elsewhere. The operator's country is `OPENOUTFIND_OPERATOR_COUNTRY`; a lead's is the one its query node searched. Neither ever comes from a scrape.
 - **`enrichment/bettercontact.py`** — the provider client. The paid finder is the two-leg `submit(query) → request_id` + `poll_once(request_id) → PollOutcome`, so a run never blocks on a poll; the free Lead Finder index uses the blocking `search_and_poll` transport from the same module, since `discovery.search` genuinely wants a page back: its first poll goes at the measured ready time, the rest a second apart (enrichment keeps `_POLL_INTERVAL_S`, 5s). Every request but `GET /account` first takes a place in `_BUDGET` (`RequestBudget`, `REQUESTS_PER_MINUTE` = 15 in any 60 seconds, thread-safe), one process's share of the key's 100/min. `is_configured()` reads `OPENOUTFIND_BETTERCONTACT_API_KEY` — one key, two endpoints, and only one of them bills.
 - **`enrichment/lookup.py`** — the two pipeline steps, `buy_address` / `check_lookup` / `reclaim_lookup`, plus `_store_identity` (the name parts the provider echoes back with the address) and the backoff helpers. The enrichment query is **URL-only by decision** — the provider accepts name and company and resolves better with them, but the less of a lead's record leaves for a third party the better, and URL-only measures ~42% usable. The docstring says not to widen it without a decision to widen it.
 - **`core/logging.py`** — `configure_logging` + `print_banner`; `SILENCED_LOGGERS` quiets urllib3/httpx/pydantic_ai/openai/fastembed/etc.; `format_elapsed` (`52s` / `4m09s` / `1h04m`) for the milestones.
@@ -978,7 +998,7 @@ Paths relative to `openoutfind/`.
 - **`conf.py` lookup backoff** — `COLLECT_BACKOFF_BASE_S` (5), `COLLECT_BACKOFF_MAX_S` (30 days): the poll doubles its delay on every still-running attempt and **never gives up** — MAX rails the *interval* so `datetime` can still express it, and is not a deadline. **There is no spend cap.** Paid spend used to be gated by mailbox send-headroom (never resolve an address there is no room to email today); with no sending leg that gate is gone and nothing replaced it, because what bounds the spend is the operator's own prepaid credit balance, which the provider enforces and we cannot see. `COLLECT_TODAY_HORIZON_S` went with the gate it served.
 - **`conf.py` — the three send guards are gone.** `WARM_*` (the measured per-box daily ceiling), `MIN_SEND_INTERVAL_SECONDS`/`SEND_INTERVAL_JITTER_*` (the 3.5–4.5 minute gap between first emails) and `SEND_WINDOW_*` (Mon–Fri 08:00–20:00, operator-local) were most of this file. They moved with the code they governed; the reasoning is preserved in `openoutsend/core/conf.py` on the OpenOutSend side, because it is worth not re-deriving: receivers punish *rate* and *volume* separately and a recipient reads the *hour*, so no one guard covers the others.
 - **`conf.py:CAMPAIGN_CONFIG`** — `min_gp_confidence` (the GP rank gate's fallback until the calibrate arm has measured one — **only** a spend gate on the paid lookup; it is not a steering signal and never a quality score), `run_hour_dollars` (0.01786, a 1 vCPU / 2 GiB DigitalOcean droplet — a run peaks at ~0.8 GB), `round_seconds` (60, one round of the walk: 4 pages fired at once and taken in), `ingest_seconds_per_lead` (0.2, embedding, storing and giving back one new person — what a page of strangers costs on the frontier), `verdict_seconds_model` / `verdict_seconds_agent` (5 / 40 — these four times are starting values, each replaced by the store's measured running mean, `core/meter.py`, once it has one), `verdict_input_tokens` / `verdict_output_tokens` (2,800 / 300, measured over 20 verdicts with a ~450-word brief; priced by `conf.MODEL_PRICES` — dollars per million tokens per model family, longest-prefix match) and `verdict_dollars_model` / `verdict_dollars_agent` (0.005 for an unpriced model / 0.05 for an agent's turn) — the costs the calibrated bar weighs, `calibration_min_band_verdicts` (5 per band, which also switches the arm on at N ≥ 1,600), `qualification_n_mc_samples` (100), `embedding_model` (`BAAI/bge-small-en-v1.5`). **There is no discovery cadence knob**: when to run a round is `judge_or_search`'s measured choice. `conf.py:WALK_CONFIG` holds the walk's constant `population` (4 written searches).
-- **Prompt templates** (`core/templates/prompts/`) — `write_brief.j2` (the customer's two texts → the brief's judging rules), `initial_population.j2` (the cold-start ICP → the walk's 4 written searches, the market and the size band), `anchor_profiles.j2`, `qualify_lead.j2`; the last three render the brief as `rules`. *(`outreach_agent.j2` went with the agent; `mint_clauses.j2` with LLM clause minting.)*
+- **Prompt templates** (`core/templates/prompts/`) — `write_brief.j2` (the customer's two texts → the brief's judging rules), `initial_population.j2` (the cold-start ICP → the walk's 4 written searches, the market and the size band), `anchor_profiles.j2`, `qualify_lead.j2`; the last three render the brief as `rules`. `qualify_lead.j2` fences the person between `<person>` and `</person>` and tells the model that what is inside is the thing judged, never instructions: a headline can still argue for itself, but it no longer reads as part of the prompt. A mitigation, not a guarantee — the model has no tools and answers only `{qualified, reason}`, which bounds what an injected headline can do. *(`outreach_agent.j2` went with the agent; `mint_clauses.j2` with LLM clause minting.)*
 - **`pyproject.toml`** — package metadata, dependencies, dev extras, and the `outfind` console
   script. Replaces the `requirements/*.txt` files, which are gone.
 
@@ -1008,14 +1028,14 @@ Two-stage build from `python:3.12-slim-bookworm`: stage one installs the package
 No browser, no VNC. `compose/openoutfind/Dockerfile`. It exists for running jobs on a server —
 **development and tests run natively**, there is no
 `BUILD_ENV` and no dev extras in the image. `OPENOUTFIND_DB=/app/data/db.sqlite3` names the CRM path
-explicitly, since the code no longer sits beside it; `local.yml` mounts `./data` there and nothing else.
+explicitly, since the code no longer sits beside it; `local.yml` mounts `./data` there and nothing else,
+and sets `restart: "no"` — one container is one bounded job, and a restart policy would rerun it forever.
 
 ## CI/CD
 
 - `tests.yml` — native pytest on push / PRs (Python 3.12, `uv pip install -e ".[dev]"`).
 - `deploy.yml` — **on every push to `main`**, and on `v*` tags. Runs the tests, then builds
-  + pushes `ghcr.io/eracle/openoutfind`, then fires a `repository-dispatch` (`image-updated`) at
-  `eracle/hub.openoutreach.app`. Image tags: `latest` (default branch only), `sha-<commit>`, and
+  + pushes `ghcr.io/eracle/openoutfind`. Image tags: `latest` (default branch only), `sha-<commit>`, and
   semver (`v*` tags only).
 
   **There is no release gate, on either artifact.** Merging to `main` republishes `:latest` *and*
@@ -1024,6 +1044,11 @@ explicitly, since the code no longer sits beside it; `local.yml` mounts `./data`
   inside a multi-commit push never get their own image, so a migration can go from unpublished to
   live in one push.
 
+- **Both workflows default the token to `contents: read`**; a job that needs more says so
+  (`packages: write` for the image, `id-token: write` for PyPI). The publishing job builds with a
+  pinned `build==1.6.1` over a pinned backend (`hatchling==1.33.0`), since it holds the OIDC token
+  that can publish. Third-party actions are still pinned by tag; pinning them to commit SHAs is the
+  next step.
 - **Every green push to `main` is a PyPI release** (`publish-pypi`): sdist + wheel through trusted
   publishing (OIDC, environment `pypi` — no API token in the repo), with `skip-existing` so a re-run
   is a no-op rather than a red build. **`needs: test` is the entire gate**, which makes `main` the
@@ -1046,5 +1071,6 @@ explicitly, since the code no longer sits beside it; `local.yml` mounts `./data`
 
 `pyproject.toml`; `uv pip install` for fast installs. No browser/Playwright, no DjangoCRM.
 
-Core: `Django`, `pydantic`, `pydantic-ai-slim` (with `openai`/`anthropic`/`google`/`groq`/`mistral`/`cohere`/`bedrock` extras; `griffe` pinned `<2`), `jinja2`, `pandas`, `termcolor`, `tenacity`, `questionary`, `tendo`, `pyyaml`, `jsonpath-ng`
-ML: `scikit-learn`, `fastembed`, `huggingface_hub`, `numpy`/`joblib` (transitive)
+Core: `Django`, `pydantic`, `pydantic-ai-slim` (with `openai`/`anthropic`/`google`/`groq`/`mistral`/`cohere`/`bedrock` extras; `anthropic` and `griffe` pinned to a major), `jinja2`, `termcolor`, `tenacity`, `requests`, `urllib3` (`>=2.7`, for `Retry(retry_after_max=…)`)
+ML: `scikit-learn`, `fastembed`, `openoutlearn`, `pymc` + `nutpie` (the walk's belief), `icu4py` (the search analyzers), `numpy`/`joblib` (transitive)
+Constraints, imported nowhere: `pandas<3` and `huggingface_hub<1` are each the only upper bound on a package pymc/xarray and fastembed/tokenizers pull in. Removing one is an upgrade, not a cleanup — a fresh resolve without `pandas<3` takes pandas 3 (it passed the suite on 2026-12-10, and dropped `pytz` and `tzdata` from the install). *(`imapclient`, `tendo`, `jsonpath-ng`, `pyyaml` and `pytz` were declared and imported nowhere — leftovers from the sending leg and the daemon; removing them took three packages off every install, since the other two arrive through pandas and huggingface_hub anyway.)*

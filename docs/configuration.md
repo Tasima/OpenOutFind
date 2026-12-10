@@ -27,11 +27,15 @@ things before it starts working.
 | `OPENOUTFIND_LLM_API_BASE` | llm | required for `openai_compatible:*`, ignored otherwise |
 | `OPENOUTFIND_BETTERCONTACT_API_KEY` | bettercontact | [free account, 50 credits, no card](https://bettercontact.rocks?fpr=openoutreach) (affiliate link, no markup to you). Powers **both** Lead Finder discovery (billed nothing) **and** work-email enrichment (one credit per verified address, only with `--emails`) |
 | `OPENOUTFIND_OPERATOR_EMAIL` | account | optional. Your own inbox — the contacts-store key. Unset, the operator row is named `operator` and the install never talks to the hub (no free cached addresses, no give-back). Fills a blank row once; never replaces an email already there |
-| `OPENOUTFIND_OPERATOR_COUNTRY` | account | optional. ISO 3166 alpha-2, e.g. `US` — **your jurisdiction**, not your target market. Unset, the install contributes to the contacts store |
+| `OPENOUTFIND_OPERATOR_COUNTRY` | account | optional. ISO 3166 alpha-2, e.g. `US` (`UK` is read as `GB`) — **your jurisdiction**, not your target market. Unset, the install contributes to the contacts store; a value that is not a code (`Germany`, `DEU`) stops the run as `bad_config` |
 | `OPENOUTFIND_CONTACTS_API_TOKEN` | hub | optional. Without a token a run registers for one and keeps it for the length of the process; `register` is idempotent, so nothing is lost by not storing it |
 
 A missing value is never a prompt: the run stops with **one** error naming every variable that would
 have satisfied it. `OPENOUTFIND_DB` (or `--db PATH`) points any command at a different SQLite file.
+
+Two variables only matter to the Django Admin (`make admin`): `OPENOUTFIND_SECRET_KEY` pins the key
+its login cookies are signed with (unset, each process mints its own, so a restart signs you out),
+and `OPENOUTFIND_DEBUG=1` turns Django's debug pages on — leave it off anywhere but your own machine.
 
 ## What the database holds instead
 

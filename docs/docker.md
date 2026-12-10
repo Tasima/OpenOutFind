@@ -65,12 +65,18 @@ restarting.
 ### View your CRM (Django Admin)
 
 The image runs a job, not a web server. To browse Leads and Deals, run the admin server
-(locally or in a second container) and publish port 8000:
+(locally or in a second container) and publish port 8000 **on the loopback address only** —
+the Admin holds every lead's name and address, and a bare `-p 8000:8000` opens it on every
+interface of the host, past a host firewall such as ufw:
 
 ```bash
-docker run --pull always -it -p 8000:8000 -v ~/.openoutfind/data:/app/data \
-  ghcr.io/eracle/openoutfind:latest outfind runserver 0.0.0.0:8000
+docker run --pull always -it -p 127.0.0.1:8000:8000 -v ~/.openoutfind/data:/app/data \
+  ghcr.io/eracle/openoutfind:latest outfind runserver --insecure 0.0.0.0:8000
 ```
+
+`0.0.0.0` is inside the container, so the published port can reach it; `--insecure` serves the
+Admin's stylesheets now that `DEBUG` is off. On a remote server, reach it through
+`ssh -L 8000:127.0.0.1:8000 <server>` rather than opening the port.
 
 Then open **http://localhost:8000/admin/** (create a superuser first with
 `outfind createsuperuser`).

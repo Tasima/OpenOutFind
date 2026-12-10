@@ -85,6 +85,24 @@ class TestAGivenRunIsReady:
 
         assert exc.value.error_type == ErrorType.BAD_CONFIG
 
+    @pytest.mark.parametrize("country", ["Germany", "DEU", "xx"])
+    def test_an_operator_country_that_is_not_a_code_stops_the_run(self, ready, configure,
+                                                                   country):
+        """It decides whether anything goes to the hub, so a value the EEA/UK/CH set
+        cannot read must not quietly mean "outside the EEA"."""
+        configure(**{**READY, "operator_country_code": country})
+
+        with pytest.raises(OpenOutFindError) as exc:
+            readiness.check_ready()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+        assert "OPENOUTFIND_OPERATOR_COUNTRY" in str(exc.value)
+
+    def test_the_uk_is_accepted_as_an_operator_country(self, ready, configure):
+        configure(**{**READY, "operator_country_code": "UK"})
+
+        readiness.check_ready()
+
     def test_the_model_is_pinged_every_run(self, ready):
         """Nothing is stored, so nothing is trusted from last time: a key rotated out
         from under a timer fails here rather than mid-pass with a lead in hand."""

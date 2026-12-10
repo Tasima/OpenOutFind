@@ -1,5 +1,7 @@
 [build-system]
-requires = ["hatchling"]
+# Exact, because every push to `main` is built into a release by the job that holds the
+# PyPI publishing token (`deploy.yml`). Bump it deliberately.
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -49,14 +51,16 @@ dependencies = [
     # pydantic-ai 1.96 imports `from griffe import ...`, but griffe 2.x split into an
     # empty `griffelib` meta-package and reorganized symbols. Pin until upstream fixes.
     "griffe>=1,<2",
-    "jsonpath-ng>=1.6,<2",
+    # Imported nowhere: the only upper bound on pandas under pymc, nutpie and xarray, none of
+    # which caps it. Without it a fresh resolve takes pandas 3 under the walk's belief. Lifting
+    # it is a pandas-3 upgrade, not a cleanup.
     "pandas>=2.2,<3",
     "jinja2>=3.1,<4",
     "termcolor>=2.4,<4",
-    "tendo>=0.3,<0.4",
-    "pyyaml>=6,<7",
     "fastembed>=0.4,<1",
     "scikit-learn>=1.4,<2",
+    # Imported nowhere: the only `<1` bound on huggingface_hub (fastembed allows `<2`,
+    # tokenizers `<3`). Lifting it is an upgrade, not a cleanup.
     "huggingface_hub>=0.23,<1",
     # Unicode word splitting (UAX #29) for the search analyzers; its wheels bundle ICU.
     "icu4py>=1.2.0,<2",
@@ -67,8 +71,10 @@ dependencies = [
     # nutpie compiles the PyMC model with numba, so no C++ compiler is needed.
     "pymc>=6.4.0,<7",
     "nutpie>=0.16.11,<1",
-    "pytz>=2024.1",
-    "imapclient>=3,<4",
+    # Imported directly by the provider clients. 2.7 is the first urllib3 with
+    # `Retry(retry_after_max=…)`, which holds a provider's `Retry-After` to our own rail.
+    "requests>=2.32,<3",
+    "urllib3>=2.7,<3",
     "tenacity>=8,<10",
 ]
 
