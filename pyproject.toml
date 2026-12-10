@@ -68,6 +68,10 @@ dependencies = [
     "pymc>=6.4.0,<7",
     "nutpie>=0.16.11,<1",
     "pytz>=2024.1",
+    # Imported directly by the provider clients. 2.7 is the first urllib3 with
+    # `Retry(retry_after_max=…)`, which holds a provider's `Retry-After` to our own rail.
+    "requests>=2.32,<3",
+    "urllib3>=2.7,<3",
     "imapclient>=3,<4",
     "tenacity>=8,<10",
 ]
