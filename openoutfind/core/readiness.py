@@ -38,6 +38,7 @@ from openoutfind.core.config import (
     ENV_PREFIX,
     SiteConfig,
     missing,
+    variable_for,
 )
 from openoutfind.core import company_cap
 from openoutfind.core.errors import ErrorType, OpenOutFindError
@@ -72,6 +73,7 @@ def check_ready() -> None:
     # verdict asked.
     company_cap.limit()
     provider.chosen()
+    _check_operator_country()
 
     if not _agent_qualify_active():
         _check_llm()
@@ -100,6 +102,24 @@ def _agent_qualify_active() -> bool:
     from openoutfind.core import agent_qualify
 
     return agent_qualify.active()
+
+
+def _check_operator_country() -> None:
+    """Refuse an operator country that is not an ISO code.
+
+    It decides whether this install gives anything to the contacts store, so a value
+    the EEA/UK/CH set cannot recognise — ``Germany``, ``DEU`` — must not quietly read as
+    "outside the EEA". ``UK`` is accepted as ``gb``. Unset is allowed: it contributes.
+    """
+    from openoutfind.core.geo import normalize_country_code
+
+    value = SiteConfig.load().operator_country_code
+    if value and normalize_country_code(value) is None:
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{variable_for('operator_country_code')}={value!r} — set your country's "
+            "ISO-3166-1 alpha-2 code (gb, de, us), or leave it unset.",
+        )
 
 
 # ── the model ─────────────────────────────────────────────────────

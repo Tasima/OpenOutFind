@@ -74,14 +74,73 @@ EEA_UK_CH: set[str] = {
 }
 
 
+#: Every officially assigned ISO-3166-1 alpha-2 code, plus ``xk`` (Kosovo, which LinkedIn
+#: and the providers use). A code outside it is not a country, whatever wrote it.
+ISO_ALPHA2: frozenset[str] = frozenset("""
+    ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo
+    bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj
+    dk dm do dz ec ee eg eh er es et fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp
+    gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg
+    kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml
+    mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe
+    pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl
+    sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um
+    us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw xk
+""".split())
+
+#: Codes people and models write that ISO spells otherwise: the UK is ``gb``, and ``el``
+#: is the EU's own abbreviation for Greece (``gr``).
+_ALIASES = {"uk": "gb", "el": "gr"}
+
+#: The EEA/UK/CH countries by the names a profile's location carries, lowercased.
+EEA_UK_CH_NAMES: frozenset[str] = frozenset({
+    "austria", "belgium", "bulgaria", "croatia", "cyprus", "czechia", "czech republic",
+    "denmark", "estonia", "finland", "france", "germany", "greece", "hungary", "ireland",
+    "republic of ireland", "italy", "latvia", "lithuania", "luxembourg", "malta",
+    "netherlands", "the netherlands", "poland", "portugal", "romania", "slovakia",
+    "slovak republic", "slovenia", "spain", "sweden",
+    "iceland", "liechtenstein", "norway",
+    "united kingdom", "uk", "great britain", "england", "scotland", "wales",
+    "northern ireland",
+    "switzerland",
+})
+
+
+def normalize_country_code(raw: str | None) -> str | None:
+    """*raw* as a lowercase ISO-3166-1 alpha-2 code, or ``None`` when it is not one.
+
+    ``"UK"`` → ``"gb"``, ``" De "`` → ``"de"``; ``"gbr"``, ``"Germany"``, ``"xx"`` and a
+    blank are ``None``. Every jurisdiction gate reads codes through this, so a spelling
+    the set does not hold can never read as "outside the EEA".
+    """
+    if not raw or not raw.strip():
+        return None
+    code = raw.strip().lower()
+    code = _ALIASES.get(code, code)
+    return code if code in ISO_ALPHA2 else None
+
+
 def is_eea_located(country_code: str | None) -> bool:
     """Check whether *country_code* is in the EEA/UK/CH data-collection regime.
 
     Gates contribution to the central contacts store (a located profile is
     dropped, never stored) and the operator-level forced-give-back override.
     Missing / ``None`` / blank codes default to ``True`` (err on the side of
-    exclusion — a false drop costs one lead, a false keep is the only risk).
+    exclusion — a false drop costs one lead, a false keep is the only risk), and so
+    does anything that is not an ISO code: ``"uk"`` is read as ``gb``, and ``"gbr"``
+    or ``"Germany"`` are unknown, so excluded.
     """
-    if not country_code or not country_code.strip():
-        return True
-    return country_code.strip().lower() in EEA_UK_CH
+    code = normalize_country_code(country_code)
+    return code is None or code in EEA_UK_CH
+
+
+def names_eea_country(country_name: str | None) -> bool:
+    """Whether a location's country *name* is an EEA/UK/CH country.
+
+    For a person's own reported location, which can disagree with the country a search
+    was run in. A blank name says nothing, so it is ``False`` here — the searched
+    country's code (``is_eea_located``) is the gate that fails closed.
+    """
+    if not country_name:
+        return False
+    return country_name.strip().lower() in EEA_UK_CH_NAMES
