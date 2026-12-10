@@ -2,7 +2,10 @@
 """
 Minimal Django settings for the OpenOutFind ORM + Django Admin.
 """
+import os
 from pathlib import Path
+
+from django.core.management.utils import get_random_secret_key
 
 from openoutfind import defaults
 
@@ -12,11 +15,19 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 
 BASE_DIR = ROOT_DIR
 
-SECRET_KEY = "openoutfind-local-dev-key-change-in-production"
+# Nothing here signs anything that must outlive the process — the only signed values are
+# the Admin's session and message cookies — so a key minted per process is enough, and a
+# literal shipped in the wheel would let anyone forge those cookies on every install.
+# `OPENOUTFIND_SECRET_KEY` pins one for an Admin that should keep its logins across restarts.
+SECRET_KEY = os.environ.get("OPENOUTFIND_SECRET_KEY") or get_random_secret_key()
 
-DEBUG = True
+# Off unless asked for: a debug page shows the settings and the environment to whoever
+# reaches the Admin. `runserver --insecure` still serves the Admin's static files.
+DEBUG = os.environ.get("OPENOUTFIND_DEBUG") == "1"
 
-ALLOWED_HOSTS = ["*"]
+# The Admin is a local tool. A container publishes it as 127.0.0.1:8000 (docs/docker.md),
+# so the browser still asks for `localhost`.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 
 INSTALLED_APPS = [
     "django.contrib.sites",
