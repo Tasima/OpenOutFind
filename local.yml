@@ -7,7 +7,10 @@ services:
     build:
       context: .
       dockerfile: ./compose/openoutfind/Dockerfile
-    restart: unless-stopped
+    # A run is one bounded job that exits when its goal is met (compose/openoutfind/start).
+    # Restarting it would turn it back into the daemon this project removed: `find 1`
+    # forever, each pass an LLM bill and a page shared with the hub. Schedule it instead.
+    restart: "no"
     stdin_open: true
     tty: true
     environment:

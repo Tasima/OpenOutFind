@@ -1,5 +1,7 @@
 [build-system]
-requires = ["hatchling"]
+# Exact, because every push to `main` is built into a release by the job that holds the
+# PyPI publishing token (`deploy.yml`). Bump it deliberately.
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
