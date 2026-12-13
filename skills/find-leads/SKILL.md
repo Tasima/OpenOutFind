@@ -41,11 +41,17 @@ these — which is also why nothing ever has to be re-entered in a container or 
 
 | Group | Environment variables |
 |------|----------------------|
-| campaign | `OPENOUTFIND_PRODUCT_DOCS`, `OPENOUTFIND_CAMPAIGN_TARGET`; optional `OPENOUTFIND_MAX_PER_COMPANY` — at most N fits from one company |
+| campaign | `OPENOUTFIND_PRODUCT_DOCS`, `OPENOUTFIND_CAMPAIGN_TARGET`; optional `OPENOUTFIND_MAX_PER_COMPANY` — at most N fits from one company; optional `OPENOUTFIND_BUYER` — `company` (a person inside a company that buys) or `person` (someone running their own practice, where person and business are one); blank lets the brief's writer read it off the two texts, and the run stops with `buyer_unclear` when they do not say |
 | llm | `OPENOUTFIND_AI_MODEL`, `OPENOUTFIND_LLM_API_KEY` |
 | bettercontact | `OPENOUTFIND_BETTERCONTACT_API_KEY` |
 | finder | optional: `OPENOUTFIND_EMAIL_FINDER` — `bettercontact` (default) or `apollo`, the one finder that buys addresses; `OPENOUTFIND_APOLLO_API_KEY` for Apollo. Search stays on BetterContact either way |
 | account | optional: `OPENOUTFIND_OPERATOR_EMAIL` — the install's contacts-store identity; `OPENOUTFIND_OPERATOR_COUNTRY` — an EEA/UK/CH country stops contributing to the contacts store |
+
+**Writing the two campaign texts**: each buyer shape has a fill-in customer description in the
+repo, `templates/person/description.txt` and `templates/company/description.txt`
+(github.com/eracle/OpenOutFind) — the part above *Who buys it?* is `OPENOUTFIND_PRODUCT_DOCS`, the
+rest `OPENOUTFIND_CAMPAIGN_TARGET`. Help the person fill the one that matches, and set
+`OPENOUTFIND_BUYER` to that shape.
 
 ```bash
 outfind check           # is this install configured? creates the database, spends nothing
@@ -170,10 +176,21 @@ which is the right default for a run nobody is driving turn-by-turn. **`--agent-
 driven this way never needs a model key at all. The `qualify_pending` payload carries the store's
 brief as `rules` (`""` when none was given — pass `--brief` first and judge by it).
 
+**Every pending payload also carries `buyer`** — `company`, `person`, or `""` when neither
+`OPENOUTFIND_BUYER` nor a brief has settled it. Before you write a `--brief` with `buyer` at `""`,
+decide the shape from the two texts, and **if they could be read either way, ask the person you
+work for** whether the buyer is a person inside a company or a person running their own practice —
+the CLI stops with `buyer_unclear` in the same place rather than guess. Write the brief in that
+shape: for `company`, which companies (and their LinkedIn industry label) and which role families
+inside them; for `person`, what the practice is and which professions, with no company list. Either
+way the role or profession families are **examples of a kind, not a closed list** — someone in the
+same situation with the same need is a fit — followed by the roles that look close and are not the
+buyer, by name, and everyone the customer said to ignore.
+
 **A fresh store asks you for its initial population first.** The cold start has two more model
 calls — the walk's first 4 searches and a few invented ideal profiles — so the first
 `--agent-qualify` run on an empty store stops with `population_pending` instead. Its error object
-carries `product_docs`, `campaign_target`, the brief as `rules`, `population_size` (4), the
+carries `product_docs`, `campaign_target`, the brief as `rules`, `buyer`, `population_size` (4), the
 `fields` and how the provider matches each, the allowed `seniorities`, `anchor_count` and the JSON
 `schema` of the answer. Write both parts in one object and re-run the same command with it:
 
@@ -217,7 +234,7 @@ round, the market and every keyword the walk could search on (the title words an
 fits, the seniorities, the places) need a guess, and the run stops with
 `keyword_guess_pending` while any has none. Its error object carries `counts_mean` (what
 every count is counted over: read it first), `product_docs`, `campaign_target`, the brief as
-`rules`, `market` (its stored guess, or `null` when you guess it), under `fields` each field
+`rules`, `buyer`, `market` (its stored guess, or `null` when you guess it), under `fields` each field
 with keywords to guess (what the field means, its `keywords`, and the ones already `guessed`
 with their counts), and `refused`, the guesses refused last time with why. **The market is
 everyone on LinkedIn in the customer's country, not the customer's buyers**: a search runs
@@ -339,6 +356,7 @@ is a stable string worth branching on:
 | `qualify_pending` | `--agent-qualify` stopped one candidate short of the `AI_MODEL` call it opted out of. | Judge the candidate carried on the error object, then re-run with `--verdict`/`--reason` — see *Answering qualify yourself*. |
 | `population_pending` | `--agent-qualify` on a fresh store: the walk's 4 initial searches and the ideal profiles are needed first. | Write them from the error's `product_docs`/`campaign_target`/`rules` in its `schema`, then re-run with `--population '<json>'`. |
 | `keyword_guess_pending` | `--agent-qualify` before a composed round: the market or keywords the walk could search on have no guess yet. | Guess the market (if `market` is `null`) and each keyword's people and fits, counted over everyone on LinkedIn in the country as `counts_mean` says, from the error's payload in its `schema`, then re-run with `--keyword-guesses '<json>'`. |
+| `buyer_unclear` | `OPENOUTFIND_BUYER` is unset and the product and target texts do not say whether the buyer is a person inside a company or a person running their own practice. Nothing was searched. | Ask the person you work for, then set `OPENOUTFIND_BUYER=company` or `person` and run again. |
 | `unanchored` | The ideal profiles could not be written (the model failed or wrote none), and the walk does not start without them. Nothing was fired. | Transient on the model path; run again. |
 
 Treat a non-zero exit as *partial success with a stated reason*, not as "nothing happened" — the

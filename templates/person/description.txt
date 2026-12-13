@@ -1,0 +1,73 @@
+Customer description — PERSON-shaped buyer (OPENOUTFIND_BUYER=person)
+
+Use this when the buyer runs their own practice or small business, so the person and the
+business are one: solo practitioners, consultants, freelancers, owner-operators.
+
+The first part goes in OPENOUTFIND_PRODUCT_DOCS ("What do you sell?"), the rest in
+OPENOUTFIND_CAMPAIGN_TARGET ("Who buys it?").
+
+── What do you sell? ──
+
+I sell: [what you offer, in one sentence]
+
+── Who buys it? ──
+
+Who it's for: [describe the person, not the company: role, seniority, the size and kind of business they work in]
+
+What they're struggling with: [the concrete problem they wake up thinking about]
+
+What they've probably tried: [the tools, workarounds, consultants — what didn't work]
+
+What they'd recognize in themselves: [a phrase, a frustration, a self-description that tells "me" from "looks like me"]
+
+Where they are: [country, language, city if relevant]
+
+Signals to ignore: [titles and industries that match the words but aren't the buyer]
+
+
+── Why this format works ──
+
+- Person, not company. Every candidate is a LinkedIn profile, and profiles are about
+  people. Describe the human who decides, not the organisation they work for.
+- Struggles and what they've tried let each profile be read for the situation in its
+  headline and history, instead of matched on job title alone.
+- What they'd recognise in themselves separates the buyer from adjacent roles that share
+  the keywords but not the need. A profile's headline is written in exactly that voice.
+- Signals to ignore is as important as what to look for. Most bad picks come from
+  leaving it blank.
+- One country. A run searches one market country; language is not a searchable field,
+  so "English or Italian speakers" narrows nothing beyond the country.
+
+
+── Worked example ──
+
+── What do you sell? ──
+
+I sell: landing pages and small websites for solo practitioners who can't afford an agency but need a professional booking/contact setup in under a week.
+
+── Who buys it? ──
+
+Who it's for: solo practitioners running their own small practice — people who see clients directly, not agency owners with a team.
+
+What they're struggling with: their website was made by a cousin three years ago, it doesn't take bookings, and Squarespace/Wix feel either too expensive or too fiddly to wrestle themselves.
+
+What they've probably tried: a free template, a WordPress site they never updated, paying a friend-of-a-friend, abandoning the whole thing and relying on word of mouth.
+
+What they'd recognize in themselves: "I know what I do, I just can't describe it the way a designer wants me to."
+
+Where they are: Italy, English or Italian speakers.
+
+Signals to ignore: agency founders, digital-first businesses, anyone with a team of more than two. I'm looking for the solo practitioner, not their competitor.
+
+(Run on this description, the finder came back with nutritionists and sport health
+professionals — a market neither author had guessed. The brief keeps its profession list
+open for exactly that reason.)
+
+
+── Common mistakes ──
+
+- Describing a company, not a person. "Series-A SaaS startups" is a company.
+- A generic struggle. "They want more leads / more revenue" fits everyone.
+- Leaving "signals to ignore" empty.
+- "Anywhere" for location.
+- A job title instead of a self-description.

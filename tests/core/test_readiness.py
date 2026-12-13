@@ -85,6 +85,16 @@ class TestAGivenRunIsReady:
 
         assert exc.value.error_type == ErrorType.BAD_CONFIG
 
+    def test_a_misspelt_buyer_shape_stops_the_run(self, ready, configure):
+        """A typo must not quietly fall back to inferring the shape."""
+        configure(**READY, buyer="people")
+
+        with pytest.raises(OpenOutFindError) as exc:
+            readiness.check_ready()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+        assert "OPENOUTFIND_BUYER" in exc.value.message
+
     def test_the_model_is_pinged_every_run(self, ready):
         """Nothing is stored, so nothing is trusted from last time: a key rotated out
         from under a timer fails here rather than mid-pass with a lead in hand."""

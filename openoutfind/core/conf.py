@@ -9,6 +9,22 @@ from pathlib import Path
 # ----------------------------------------------------------------------
 PROMPTS_DIR = Path(__file__).parent / "templates" / "prompts"
 
+# One folder per buyer shape (`config.BUYER_SHAPES`), each holding the operator's
+# customer-description template (`description.txt`) and the brief prompt written for that
+# shape (`brief.j2`), with `infer.j2` beside them for a blank `OPENOUTFIND_BUYER`. They
+# live at the repo root, `templates/`, where an operator finds them; a wheel carries
+# them inside the package as `buyer_templates/` (pyproject's hatch `force-include`),
+# since from site-packages there is no repo root.
+_PACKAGED_BUYER_TEMPLATES = Path(__file__).resolve().parents[1] / "buyer_templates"
+BUYER_TEMPLATES_DIR = (_PACKAGED_BUYER_TEMPLATES if _PACKAGED_BUYER_TEMPLATES.is_dir()
+                       else Path(__file__).resolve().parents[2] / "templates")
+INFER_BRIEF_TEMPLATE = "infer.j2"
+
+
+def brief_template(buyer: str) -> str:
+    """The brief prompt for a buyer shape, relative to `BUYER_TEMPLATES_DIR`."""
+    return f"{buyer}/brief.j2" if buyer else INFER_BRIEF_TEMPLATE
+
 # ----------------------------------------------------------------------
 # The three send guards used to live here — warm capacity (the per-box daily
 # ceiling, measured from the box's own Sent folder rather than declared), send

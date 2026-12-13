@@ -265,7 +265,7 @@ def verdict_fields(lead) -> dict:
 def _candidate_payload(lead) -> dict:
     """The fields an agent needs to judge fit — the same ones the LLM path sees, the
     store's brief among them (``""`` when none was handed in)."""
-    from openoutfind.core.pipeline.brief import stored
+    from openoutfind.core.pipeline.brief import buyer_shape, stored
 
     brief = stored()
     person = verdict_fields(lead)
@@ -280,6 +280,7 @@ def _candidate_payload(lead) -> dict:
         "location": person["location"],
         "company_tags": person["company_tags"],
         "rules": brief.rules if brief is not None else "",
+        "buyer": buyer_shape(),
     }
 
 

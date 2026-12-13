@@ -1,0 +1,70 @@
+Customer description — COMPANY-shaped buyer (OPENOUTFIND_BUYER=company)
+
+Use this when the buyer is a person inside a company that buys: someone whose role
+chooses or influences the purchase, at a company of a kind you can name.
+
+The first part goes in OPENOUTFIND_PRODUCT_DOCS ("What do you sell?"), the rest in
+OPENOUTFIND_CAMPAIGN_TARGET ("Who buys it?").
+
+── What do you sell? ──
+
+I sell: [what you offer, in one sentence]
+
+── Who buys it? ──
+
+Who it's for: [the person who decides or influences the purchase: role family, seniority]
+
+At which companies: [what the company makes, sells or does, in the words its own page would use; how big, in employees]
+
+What they're struggling with: [the concrete problem that person wakes up thinking about, in their job]
+
+What they've probably tried: [the tools, suppliers, workarounds — what didn't work]
+
+What they'd recognize in themselves: [a phrase from their headline or a frustration they'd say aloud]
+
+Where they are: [one country; a state or region if relevant]
+
+Signals to ignore: [companies that look like buyers and are not — competitors, suppliers to the same buyers, retailers of the finished product; roles at the right company that don't buy — finance, sales, HR, ...]
+
+
+── Why this format works ──
+
+- Still a person first. The company says where to look; the role says who decides.
+  Name both: a right person at the wrong company, or the wrong role at the right one, is
+  not a fit.
+- Name the company in its own words. "Specialty coffee roaster" finds roasters;
+  "food and beverage" finds everyone in the industry.
+- Signals to ignore carries the look-alikes. Competitors and suppliers share every
+  keyword with your buyers and buy nothing from you.
+- One country. A run searches one market country.
+
+
+── Worked example ──
+
+── What do you sell? ──
+
+I sell: direct-trade green coffee from smallholder farms in Ethiopia and Colombia, shipped in 60 kg sacks with full lot traceability.
+
+── Who buys it? ──
+
+Who it's for: the person who chooses which green coffee a roastery buys — the founder or head roaster at a small roaster, the green coffee buyer or head of sourcing at a larger one.
+
+At which companies: specialty coffee roasting companies roasting their own beans, 2 to 200 employees.
+
+What they're struggling with: importers' lots are anonymous, prices swing with every container, and their customers keep asking where the coffee actually comes from.
+
+What they've probably tried: the big importers' offer lists, sample boxes from brokers, a trip to origin they can't afford to repeat.
+
+What they'd recognize in themselves: "We roast traceable coffee" — and they would like to be able to prove it.
+
+Where they are: United States, California.
+
+Signals to ignore: green coffee importers and brokers (they sell what I sell), roasting-equipment makers, cafés that buy roasted coffee rather than roasting it, grocery and retail buyers, and finance, sales and marketing roles at roasters.
+
+
+── Common mistakes ──
+
+- Naming the company and not the role, or the role and not the company.
+- An industry label instead of what the company does ("food and beverage").
+- Leaving out the competitors and suppliers that look exactly like buyers.
+- "Anywhere" for location.

@@ -32,6 +32,7 @@ from __future__ import annotations
 import logging
 
 from openoutfind.core.config import (
+    BUYER_SHAPES,
     REQUIRED_DISCOVERY_FIELDS,
     REQUIRED_ICP_FIELDS,
     REQUIRED_LLM_FIELDS,
@@ -64,7 +65,7 @@ def check_ready() -> None:
             ErrorType.ONBOARDING_INCOMPLETE,
             "not ready to find — set " + ", ".join(unsatisfied) + ".\n"
             f"Optional: {ENV_PREFIX}LLM_API_BASE (required for openai_compatible:*), "
-            f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, "
+            f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, {ENV_PREFIX}BUYER, "
             f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY.",
         )
 
@@ -72,6 +73,7 @@ def check_ready() -> None:
     # verdict asked.
     company_cap.limit()
     provider.chosen()
+    _check_buyer()
 
     if not _agent_qualify_active():
         _check_llm()
@@ -94,6 +96,17 @@ def missing_variables() -> dict[str, list[str]]:
         "bettercontact": missing(config, REQUIRED_DISCOVERY_FIELDS),
     }
     return {group: names for group, names in groups.items() if names}
+
+
+def _check_buyer() -> None:
+    """A buyer shape that is set must be one of the two; blank is left to the brief."""
+    buyer = SiteConfig.load().buyer
+    if buyer and buyer not in BUYER_SHAPES:
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{ENV_PREFIX}BUYER={buyer!r} is not a buyer shape: use "
+            + " or ".join(BUYER_SHAPES) + ", or leave it unset.",
+        )
 
 
 def _agent_qualify_active() -> bool:

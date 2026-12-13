@@ -67,7 +67,8 @@ def _render_config(config: dict) -> str:
 def _render_brief(brief: dict | None) -> str:
     if brief is None:
         return "Brief: none yet — AI_MODEL writes one on the first verdict, or pass --brief."
-    lines = [f"Brief: by {brief['written_by']}, {brief['updated_at']}"]
+    buyer = brief["buyer"] or "not stated"
+    lines = [f"Brief: by {brief['written_by']}, {brief['updated_at']}, buyer: {buyer}"]
     lines += [f"  {line.rstrip()}" for line in brief["rules"].splitlines() if line.strip()]
     return "\n".join(lines)
 

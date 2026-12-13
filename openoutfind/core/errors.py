@@ -74,6 +74,14 @@ class ErrorType:
     resume with the same command plus ``--keyword-guesses '<json>'``.
     """
 
+    BUYER_UNCLEAR = "buyer_unclear"
+    """``OPENOUTFIND_BUYER`` is unset and the customer's two texts do not say whether the
+    buyer is a person inside a company (``company``) or a person running their own
+    practice (``person``). The brief is written for one shape or the other, and a guess
+    would spoil every verdict after it, so the run stops before any search; set the
+    variable and run again.
+    """
+
     UNANCHORED = "unanchored"
     """The walk would start without the synthetic ideal profiles: ``AI_MODEL`` failed or
     wrote none. Each round covers them, so nothing is fired; run again."""

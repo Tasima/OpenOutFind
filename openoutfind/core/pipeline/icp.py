@@ -283,7 +283,7 @@ def agent_population_answer(site_config, existing=()) -> PopulationAnswer | None
     field types it is written in, and its schema.
     """
     from openoutfind.core import agent_qualify
-    from openoutfind.core.pipeline.brief import stored
+    from openoutfind.core.pipeline.brief import buyer_shape, stored
     from openoutfind.core.pipeline.qualify import PopulationPending
 
     if not agent_qualify.active():
@@ -299,6 +299,7 @@ def agent_population_answer(site_config, existing=()) -> PopulationAnswer | None
             "product_docs": site_config.product_docs,
             "campaign_target": site_config.campaign_target,
             "rules": brief.rules if brief is not None else "",
+            "buyer": buyer_shape(),
             "population_size": POPULATION_SIZE,
             "fields": FIELD_TYPES,
             "seniorities": list(LEAD_SENIORITIES),
