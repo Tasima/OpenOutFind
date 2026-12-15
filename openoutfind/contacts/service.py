@@ -21,7 +21,7 @@ import requests
 
 from openoutfind.core.config import SiteConfig
 from openoutfind.core.operator import get_active_user
-from openoutfind.core.geo import is_eea_located
+from openoutfind.core.geo import is_eea_located, names_eea_country
 from openoutfind.core import version
 
 logger = logging.getLogger(__name__)
@@ -131,9 +131,10 @@ def contribute(lead, emails: list[str], origin: str) -> None:
     if not emails:
         logger.debug("hub: nothing to contribute for %s — no email captured", lead.profile_url)
         return
-    if is_eea_located(lead.country_code):
+    own_country = (lead.source_fields or {}).get("contact_location_country")
+    if is_eea_located(lead.country_code) or names_eea_country(own_country):
         logger.debug("hub: skipping %s (%s) — EEA/UK/CH lead, out of store scope",
-                     lead.profile_url, lead.country_code)
+                     lead.profile_url, own_country or lead.country_code)
         return
 
     record = {
@@ -167,9 +168,12 @@ def share_profiles(rows: list[dict], country_code: str, vectors: dict) -> None:
     tagged with its model. ``vectors`` holds the vectors already made (``_vectors_for``).
 
     The same gates as ``contribute``: an operator in the EEA/UK/CH sends nothing, and a
-    page searched in one — or in no named country — is not sent. The hub gates again.
+    page searched in one — or in no named country — is not sent. A person whose own
+    location names an EEA/UK/CH country is left out whatever country the page was
+    searched in. The hub gates again.
     """
-    rows = [row for row in rows if row.get("contact_linkedin_profile_url")]
+    rows = [row for row in rows if row.get("contact_linkedin_profile_url")
+            and not names_eea_country(row.get("contact_location_country"))]
     token = _page_token(country_code) if rows else ""
     if not token:
         return

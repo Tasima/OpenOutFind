@@ -22,9 +22,9 @@ admin: ## start the Django Admin web server
 	@echo "  Django Admin: http://localhost:8000/admin/"
 	@echo "  No superuser yet? Run: python manage.py createsuperuser"
 	@echo ""
-	python manage.py runserver
+	python manage.py runserver --insecure 127.0.0.1:8000
 
-# Docker targets — the server deploy only (docs/infrastructure.md §7).
+# Docker targets — the server deploy only (docs/docker.md).
 # Development and tests run natively; there is no docker-test.
 logs: ## follow the logs of the service
 	docker compose -f local.yml logs -f

@@ -11,6 +11,12 @@ make test                 # full suite (native — tests do not run in Docker)
 .venv/bin/pytest -k test_name                          # a single test by name
 ```
 
+On Windows the venv's interpreter is `.venv\Scripts\python` (`.venv/Scripts/python -m pytest` from
+Git Bash). One test, `tests/enrichment/test_bettercontact.py::TestSignupUrl::test_nothing_we_ship_writes_the_signup_url_without_it`,
+reads the README and `docs/*.md` with `Path.read_text()` and no encoding, so on a Windows code page
+it fails with `UnicodeDecodeError` on any non-ASCII character. CI runs on Linux (UTF-8), where it
+passes. Set `PYTHONUTF8=1` locally to match CI.
+
 ## Layout
 
 ```
@@ -22,10 +28,12 @@ tests/
 ├── store_builders.py      # people, companies, verdicts and fired searches for a walk's store
 ├── test_main.py           # the entry point: --db, and the overview a bare call prints
 ├── test_defaults.py       # the state dir and what a host must splat
+├── test_settings.py       # no shipped SECRET_KEY, DEBUG off, local hosts only
 ├── test_discovery.py      # Lead Finder search, rows into leads and companies
 ├── contacts/              # the hub client: resolve, contribute, share, register, balance
 ├── crm/                   # Lead: the stored vector and the labels the GP trains on
-├── enrichment/            # BetterContact transport, the finder seam, the paid lookup
+├── enrichment/            # BetterContact transport, the finder seam, the paid lookup,
+│                          #   and provider keys refusing a redirect (test_redirects)
 └── core/
     ├── test_*.py          # cycle, job, export, status, readiness, exclude, agent_qualify,
     │                      #   company_cap, meter, llm, logging, geo, version

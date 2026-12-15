@@ -32,12 +32,14 @@ from __future__ import annotations
 import logging
 
 from openoutfind.core.config import (
+    BUYER_SHAPES,
     REQUIRED_DISCOVERY_FIELDS,
     REQUIRED_ICP_FIELDS,
     REQUIRED_LLM_FIELDS,
     ENV_PREFIX,
     SiteConfig,
     missing,
+    variable_for,
 )
 from openoutfind.core import company_cap
 from openoutfind.core.errors import ErrorType, OpenOutFindError
@@ -64,7 +66,7 @@ def check_ready() -> None:
             ErrorType.ONBOARDING_INCOMPLETE,
             "not ready to find — set " + ", ".join(unsatisfied) + ".\n"
             f"Optional: {ENV_PREFIX}LLM_API_BASE (required for openai_compatible:*), "
-            f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, "
+            f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, {ENV_PREFIX}BUYER, "
             f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY.",
         )
 
@@ -72,6 +74,8 @@ def check_ready() -> None:
     # verdict asked.
     company_cap.limit()
     provider.chosen()
+    _check_buyer()
+    _check_operator_country()
 
     if not _agent_qualify_active():
         _check_llm()
@@ -96,10 +100,39 @@ def missing_variables() -> dict[str, list[str]]:
     return {group: names for group, names in groups.items() if names}
 
 
+def _check_buyer() -> None:
+    """A buyer shape that is set must be one of the two; blank is left to the brief."""
+    buyer = SiteConfig.load().buyer
+    if buyer and buyer not in BUYER_SHAPES:
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{ENV_PREFIX}BUYER={buyer!r} is not a buyer shape: use "
+            + " or ".join(BUYER_SHAPES) + ", or leave it unset.",
+        )
+
+
 def _agent_qualify_active() -> bool:
     from openoutfind.core import agent_qualify
 
     return agent_qualify.active()
+
+
+def _check_operator_country() -> None:
+    """Refuse an operator country that is not an ISO code.
+
+    It decides whether this install gives anything to the contacts store, so a value
+    the EEA/UK/CH set cannot recognise — ``Germany``, ``DEU`` — must not quietly read as
+    "outside the EEA". ``UK`` is accepted as ``gb``. Unset is allowed: it contributes.
+    """
+    from openoutfind.core.geo import normalize_country_code
+
+    value = SiteConfig.load().operator_country_code
+    if value and normalize_country_code(value) is None:
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{variable_for('operator_country_code')}={value!r} — set your country's "
+            "ISO-3166-1 alpha-2 code (gb, de, us), or leave it unset.",
+        )
 
 
 # ── the model ─────────────────────────────────────────────────────

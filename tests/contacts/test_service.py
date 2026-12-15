@@ -142,6 +142,14 @@ class TestContribute:
             service.contribute(lead, ["jane@acme.com"], service.ORIGIN_BETTERCONTACT)
         post.assert_not_called()
 
+    def test_a_lead_located_in_the_eea_is_skipped_whatever_was_searched(self):
+        _config()
+        lead = LeadFactory(country_code="us",
+                           source_fields={"contact_location_country": "United Kingdom"})
+        with patch.object(service.requests, "post") as post:
+            service.contribute(lead, ["jane@acme.com"], service.ORIGIN_BETTERCONTACT)
+        post.assert_not_called()
+
     def test_unknown_country_is_skipped(self):
         _config()
         lead = LeadFactory(country_code="")
@@ -358,13 +366,30 @@ class TestShareProfiles:
             body = self._share([_lead_finder_row()]).call_args.kwargs["json"]
         assert body["client_sha"] == "abc123"
 
-    @pytest.mark.parametrize("country", ["de", "gb", "ch", ""])
+    @pytest.mark.parametrize("country", ["de", "gb", "ch", "", "uk", "gbr", "el", "xx"])
     def test_a_page_searched_in_eea_uk_ch_or_nowhere_is_not_sent(self, country):
+        """``uk``, ``gbr``, ``el`` and ``xx`` are not codes the EEA set holds; each used to
+        read as "outside the EEA" and ship the page."""
         _config(token="tok")
         self._share([_lead_finder_row()], country=country).assert_not_called()
 
+    def test_a_person_located_in_the_eea_is_left_out_of_a_us_page(self):
+        _config(token="tok")
+        here = _lead_finder_row()
+        there = _lead_finder_row(url="https://x/in/b", contact_location_country="Germany")
+        with patch("openoutfind.core.ml.embeddings.embed_texts",
+                   side_effect=lambda texts: np.ones((len(texts), 384))):
+            body = self._share([here, there]).call_args.kwargs["json"]
+        assert [p["public_identifier"] for p in body["profiles"]] == [
+            here["contact_linkedin_profile_url"]]
+
     def test_an_eea_operator_sends_nothing(self):
         _config(token="tok", operator_country_code="fr")
+        self._share([_lead_finder_row()]).assert_not_called()
+
+    @pytest.mark.parametrize("operator", ["UK", "Germany"])
+    def test_an_operator_country_the_set_cannot_read_sends_nothing(self, operator):
+        _config(token="tok", operator_country_code=operator)
         self._share([_lead_finder_row()]).assert_not_called()
 
     def test_no_token_sends_nothing(self, _operator):

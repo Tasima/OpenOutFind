@@ -93,6 +93,9 @@ _RETRY = Retry(
     backoff_factor=5,
     backoff_max=120,
     respect_retry_after_header=True,
+    # urllib3's own default lets a ``Retry-After`` hold a thread for 6 hours, five times
+    # over; the provider's wait is honoured up to the same rail as our own backoff.
+    retry_after_max=120,
     raise_on_status=True,
 )
 _USABLE_STATUSES = frozenset({"valid", "deliverable", "catch_all_safe"})
@@ -364,7 +367,11 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
     if url != _ACCOUNT_URL:
         _BUDGET.take()
     try:
-        resp = session.request(method, url, timeout=_HTTP_TIMEOUT_S, **kwargs)
+        # Never followed: the key rides in ``X-API-Key``, which requests strips from a
+        # redirect to another host only when it is ``Authorization``. A 30x is refused
+        # below instead, so the key never leaves for a host it was not meant for.
+        resp = session.request(method, url, timeout=_HTTP_TIMEOUT_S,
+                               allow_redirects=False, **kwargs)
     except requests.exceptions.RetryError as exc:
         # The adapter exhausted its retries — the only status it retries is 429.
         raise BetterContactUnavailable(
@@ -379,6 +386,10 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
     if resp.status_code == 402:
         raise BetterContactUnavailable(
             "BetterContact credits are exhausted (402)", ErrorType.PROVIDER_OUT_OF_CREDITS)
+    if 300 <= resp.status_code < 400:
+        raise BetterContactUnavailable(
+            f"BetterContact redirected the call (HTTP {resp.status_code}) — not followed, "
+            "so the key is not sent on")
 
     resp.raise_for_status()
     return resp

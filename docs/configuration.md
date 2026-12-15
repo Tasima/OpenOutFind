@@ -22,16 +22,23 @@ things before it starts working.
 | `OPENOUTFIND_PRODUCT_DOCS` | campaign | what it does, who it's for, the problem it solves |
 | `OPENOUTFIND_CAMPAIGN_TARGET` | campaign | who you're going after and the outcome you want |
 | `OPENOUTFIND_MAX_PER_COMPANY` | campaign | optional. The most qualified leads one company may supply, e.g. `2`. Once a company has that many, discovery stops taking its rows and its stored leads are never put up for a verdict. Unset, no cap; anything but a whole number ≥ 1 stops the run |
+| `OPENOUTFIND_BUYER` | campaign | optional. `company` (a person inside a company that buys: which companies, which role families in them) or `person` (someone running their own practice, where person and business are one). The brief is written from `templates/<shape>/brief.j2`. Blank, the shape is inferred from the two texts by `templates/infer.j2`, and texts that do not say stop the run as `buyer_unclear` before any search. A misspelt value stops the run as `bad_config`. The fill-in customer description for each shape is `templates/<shape>/description.txt` |
 | `OPENOUTFIND_AI_MODEL` | llm | `provider:model`, e.g. `anthropic:claude-sonnet-4-5-20250929`; bare `gpt-*`/`claude-*`/`gemini-*` are auto-prefixed. Providers: openai/anthropic/google/groq/mistral/cohere/openai_compatible |
 | `OPENOUTFIND_LLM_API_KEY` | llm | **verified by one live ping before every run** — a key rotated out from under a timer fails before a lead is chosen, not mid-pass |
 | `OPENOUTFIND_LLM_API_BASE` | llm | required for `openai_compatible:*`, ignored otherwise |
 | `OPENOUTFIND_BETTERCONTACT_API_KEY` | bettercontact | [free account, 50 credits, no card](https://bettercontact.rocks?fpr=openoutreach) (affiliate link, no markup to you). Powers **both** Lead Finder discovery (billed nothing) **and** work-email enrichment (one credit per verified address, only with `--emails`) |
+| `OPENOUTFIND_EMAIL_FINDER` | finder | optional. `bettercontact` (the default when blank) or `apollo`: the one finder that buys addresses in this run. There is no fallback between them. A misspelt name stops the run as `bad_config` |
+| `OPENOUTFIND_APOLLO_API_KEY` | finder | required when the finder is `apollo`. Apollo's `people/match` by LinkedIn URL, one credit per person matched. In this fork an address Apollo resolved is **never** given back to the contacts store (`CONTRIBUTES = False`, since Apollo's API terms forbid sharing its data). Upstream reversed this in `52f03b7`, see [FORK.md](../FORK.md) |
 | `OPENOUTFIND_OPERATOR_EMAIL` | account | optional. Your own inbox — the contacts-store key. Unset, the operator row is named `operator` and the install never talks to the hub (no free cached addresses, no give-back). Fills a blank row once; never replaces an email already there |
-| `OPENOUTFIND_OPERATOR_COUNTRY` | account | optional. ISO 3166 alpha-2, e.g. `US` — **your jurisdiction**, not your target market. Unset, the install contributes to the contacts store |
+| `OPENOUTFIND_OPERATOR_COUNTRY` | account | optional. ISO 3166 alpha-2, e.g. `US` (`UK` is read as `GB`) — **your jurisdiction**, not your target market. Unset, the install contributes to the contacts store; a value that is not a code (`Germany`, `DEU`) stops the run as `bad_config` |
 | `OPENOUTFIND_CONTACTS_API_TOKEN` | hub | optional. Without a token a run registers for one and keeps it for the length of the process; `register` is idempotent, so nothing is lost by not storing it |
 
 A missing value is never a prompt: the run stops with **one** error naming every variable that would
 have satisfied it. `OPENOUTFIND_DB` (or `--db PATH`) points any command at a different SQLite file.
+
+Two variables only matter to the Django Admin (`make admin`): `OPENOUTFIND_SECRET_KEY` pins the key
+its login cookies are signed with (unset, each process mints its own, so a restart signs you out),
+and `OPENOUTFIND_DEBUG=1` turns Django's debug pages on — leave it off anywhere but your own machine.
 
 ## What the database holds instead
 

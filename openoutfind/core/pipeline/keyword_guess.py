@@ -298,6 +298,7 @@ def raise_pending(site_config, missing: dict[str, list[str]], refused: dict[str,
     """Stop the run for the calling agent to guess the market, if it has none, and
     ``missing``."""
     from openoutfind.core.pipeline.qualify import KeywordGuessPending
+    from openoutfind.core.pipeline.brief import buyer_shape
 
     count = sum(len(texts) for texts in missing.values())
     market = market_counts()
@@ -311,6 +312,7 @@ def raise_pending(site_config, missing: dict[str, list[str]], refused: dict[str,
             "product_docs": site_config.product_docs,
             "campaign_target": site_config.campaign_target,
             "rules": brief_rules(),
+            "buyer": buyer_shape(),
             "market": market,
             "fields": {field: {"meaning": FIELD_MEANINGS[field],
                                "guessed": guessed(field), "keywords": texts}

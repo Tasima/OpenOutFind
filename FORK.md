@@ -1,0 +1,110 @@
+# FORK.md: Tasima/OpenOutFind
+
+This repository is an **independent fork** of [eracle/OpenOutFind](https://github.com/eracle/OpenOutFind)
+(the `upstream` remote). This file is the fork's own record. It lists what differs from upstream and
+why, which upstream work has and has not been pulled, and the rules the fork follows. It binds the
+way [CLAUDE.md](CLAUDE.md) does. How to work on the code is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Fork point
+
+| | |
+|:--|:--|
+| Upstream commit | `6d74395` (2026-12-05), "OpenOutFind as a library: setup, exclude, find…", released upstream as `1.0.x` on PyPI |
+| Upstream base version | `1.0` (`pyproject.toml`), tag `v1.0.0` |
+| Licence | Apache-2.0, unchanged. Upstream's copyright and attribution are kept; see *Licence* below |
+
+## Changes from upstream, and why
+
+| # | Change | Why | Commits | Main files |
+|:-:|:-------|:----|:--------|:-----------|
+| 1 | **Buyer shapes.** The brief is written for one buyer shape, `company` (a person inside a company that buys) or `person` (someone running their own practice). `OPENOUTFIND_BUYER` names it. Blank, it is inferred from the two texts (`templates/infer.j2`), and texts that do not say stop the run as `buyer_unclear`. Each shape is a folder, `templates/<shape>/{description.txt,brief.j2}`, and the shape is stored on `Brief.buyer` (migration `outfind_core.0013`). | Upstream had one brief prompt, written for buyers inside companies. For a buyer who *is* the business (a solo practitioner) it wrote a company list that does not exist, and the closed list of role families rejected every profession it had not thought of. Each wrong rejection then trained the GP and the walk away from the real market. The fit list is now open by kind and closed by name, and the brief is written from the shape's own prompt rather than an `{% if %}` in one. <!-- TODO(Tasima): 3–5 lines in your own words: the campaign or customer that showed the single prompt failing, and what "describe the person, not the company" fixed. --> | `ab77ce6` | `core/pipeline/brief.py`, `templates/`, `core/config.py`, `core/readiness.py`, `skills/find-leads/SKILL.md` |
+| 2 | **The EEA/UK/CH gate fails closed.** Country codes are normalised to ISO (`uk`→`gb`), an unknown code is excluded, a population's country code must match its country, an `OPENOUTFIND_OPERATOR_COUNTRY` that is not a code is `bad_config`, and a person located in the EEA is never shared with the hub. | The gate decides whether personal data leaves the machine. Upstream read an unrecognised value as "outside the EEA", so a typo (`Germany`, `DEU`) silently turned contribution on. | `0838b39` | `core/geo.py`, `contacts/service.py`, `core/readiness.py` |
+| 3 | **CSV formula defusing.** A cell starting `=`, `+`, `-`, `@`, a tab or a CR is written with a leading `'`. JSON output stays verbatim. | Profile text is a stranger's writing. Opened in a spreadsheet, a headline such as `=HYPERLINK(…)` would run as a formula (CSV injection). | `157d68a` | `core/export.py` |
+| 4 | **Provider keys never follow a redirect.** BetterContact and Apollo refuse a 30x instead of re-sending `X-API-Key` to another host, and a `Retry-After` is capped at two minutes. | `requests` re-sends custom headers on a redirect, so one hostile or misconfigured 30x would leak the key. An unbounded `Retry-After` could stall a run indefinitely. | `da1cc33` | `enrichment/bettercontact.py`, `enrichment/apollo.py` |
+| 5 | **Django settings ship no secret.** `SECRET_KEY` is minted per process or read from `OPENOUTFIND_SECRET_KEY`, `DEBUG` is off unless `OPENOUTFIND_DEBUG=1`, only local hosts are served, and the Admin binds to `127.0.0.1`. | Upstream committed a fixed key (`openoutfind-local-dev-key-change-in-production`), ran with `DEBUG = True` and `ALLOWED_HOSTS = ["*"]`. The Admin holds every lead's name and address. | `9519af6` | `settings.py`, `Makefile`, `docs/docker.md` |
+| 6 | **CI least privilege, and the compose service no longer restarts.** Workflow tokens default to `contents: read`, the publishing job pins `build==1.6.1` and `hatchling==1.33.0`, and `local.yml` sets `restart: "no"`. | The publishing job holds a token that can publish, so what runs inside it is chosen rather than whatever is newest. A bounded `find` is meant to exit; `restart: unless-stopped` turned it back into the daemon the project removed, each pass an LLM bill and a page shared with the hub. | `bb68fe4` | `.github/workflows/*.yml`, `local.yml`, `pyproject.toml` |
+| 7 | **Profile text is data, not instructions.** The skill tells a calling agent never to act on payload text, and to pass answers single-quoted or through a quoted heredoc. `qualify_lead.j2` fences the person in `<person>…</person>`. | Under `--agent-qualify` a stranger's headline reaches an agent's shell and prompt, which is a prompt-injection and shell-injection surface. This is a mitigation, not a guarantee. | `6df3429` | `skills/find-leads/SKILL.md`, `core/templates/prompts/qualify_lead.j2` |
+| 8 | **Dead dependencies dropped.** `imapclient`, `tendo`, `jsonpath-ng`, `pyyaml` and `pytz` are gone, and `pandas<3` / `huggingface_hub<1` are marked as the constraints they are. | Nothing imports the five. Each one was supply-chain surface for nothing. | `5a1b8c4` | `pyproject.toml` |
+| 9 | **Docs for 2–8.** The privacy notice discloses company records, and CLAUDE.md, ARCHITECTURE.md, the skill and the config guide describe the changes above. | Docs-sync rule. | `78007a8` | docs |
+| 10 | **Publishing retargeted to the fork.** The image is `ghcr.io/tasima/openoutfind`. `publish-pypi` is off until the fork has a PyPI name (rule 4). `FUNDING.yml` (eracle's Sponsors) is removed, and the plugin manifests, `pyproject.toml` URLs, README, docs and skill point at `Tasima/OpenOutFind`. | An independent fork must not publish under upstream's names, and installing `openoutfind` from PyPI installs upstream, which has none of 1–8. | this branch | `.github/workflows/deploy.yml`, `.claude-plugin/*.json`, `README.md`, `docs/`, `FORK.md`, `CONTRIBUTING.md` |
+
+Changes 2–9 arrived together as the security-hardening branch `claude/relaxed-ptolemy-hvkl0e` and
+were merged in `dda445a`. Both that branch and change 1 add a check to `readiness.check_ready()`,
+and the merge keeps both (`_check_buyer()` and `_check_operator_country()`).
+
+### Where the fork's behaviour now differs from upstream's
+
+- **Apollo addresses.** Upstream (`52f03b7`, not pulled) now gives Apollo-resolved addresses back to
+  the hub with origin `apollo`. This fork keeps `apollo.CONTRIBUTES = False`, because Apollo's API
+  terms forbid sharing its data.
+- **The jurisdiction gate.** Upstream reads an unknown country as contributing. This fork reads it
+  as `bad_config` (change 2).
+- **Install.** Upstream ships on PyPI as `openoutfind`. This fork installs from git (*Open items*).
+
+## Upstream commits not pulled
+
+`git log main..upstream/main`, checked 2026-12-15:
+
+| Upstream commit | What | Status |
+|:--|:--|:--|
+| `52f03b7` | An Apollo-resolved address is given back to the hub with origin `apollo`, and the legal notice and README say so | **Skipped.** It conflicts with the fork's Apollo stance (above). |
+| `0da3a2d` | The belief that judge-or-search reads is kept until a page lands and saved in the store (`belief_store.py`); `openoutlearn` 1.0.1 scores and embeds in small batches | **Not yet reviewed.** It is a likely pull: a performance change with no conflict expected (it merges cleanly with `main`). |
+| `a8ba128` | ARCHITECTURE lists `belief_store` | Pull together with `0da3a2d`. |
+
+## Open items
+
+1. **A PyPI name for the fork.** Until there is one, installs come from git
+   (`uvx --from git+https://github.com/Tasima/OpenOutFind outfind …`). To turn publishing on:
+   - rename `[project].name` in `pyproject.toml`;
+   - register a PyPI trusted publisher for that name against `.github/workflows/deploy.yml` and
+     environment `pypi`;
+   - push the base tag `v<base>.0` to the fork;
+   - set the repository variable `PYPI_DIST_NAME`.
+2. **Pull `0da3a2d` + `a8ba128`?** See the table above.
+3. **The contacts store.** The fork still reads from and contributes to upstream's hub at
+   `hub.openoutreach.app` (`contacts.service.HUB_URL`), operated by upstream's maintainer. This is
+   a deliberate choice that stays open (rule 4).
+4. **Affiliate links.** The BetterContact signup link (`?fpr=openoutreach`) and the funding section
+   of the legal notice are upstream's, and they credit upstream. Whether to keep them is the fork
+   maintainer's call.
+5. **The plugin manifests** name "OpenOutFind (Tasima fork)" with no contact email. Add one if the
+   fork wants plugin users to reach it.
+
+## Rules for the fork
+
+1. **Independent fork.** `main` is the fork's. Upstream is a source pulled from selectively, never
+   a branch tracked automatically. No fork change has to be upstream-ready, though sending one back
+   as a PR is welcome.
+2. **Pulling from upstream** happens on a dedicated branch, `sync/upstream-<YYYY-MM-DD>`, by merge or
+   cherry-pick. Every upstream commit since the last sync is logged in *Upstream commits not pulled*
+   (or moved out of it) with a reason. The full suite passes before the branch merges to `main`.
+   When both sides add a migration to one app, use `makemigrations --merge` and never renumber.
+3. **Every fork change gets a row** in *Changes from upstream* (what, why, commits, files) in the
+   same PR as the change. A change that makes the fork behave differently from upstream also gets a
+   line under *Where the fork's behaviour now differs*.
+4. **The publishing identity is the fork's.**
+   - Never publish under upstream's names: PyPI `openoutfind`, `ghcr.io/eracle/…`, upstream's
+     sponsorship.
+   - Never trigger upstream's infrastructure, such as a `repository-dispatch` to upstream's hub
+     repo.
+   - Using upstream's *services* (the contacts store) is a deliberate, recorded decision (*Open
+     items*), never a default nobody chose.
+5. **Licence.** The fork stays Apache-2.0. Keep upstream's copyright and attribution, and keep
+   [LICENCE.md](LICENCE.md) unchanged. This file is the fork's notice of modified files
+   (Apache-2.0 §4(b)): a file named in *Changes from upstream* was modified by the fork.
+6. **Security fixes come first.** They take priority over feature work and over pulling from
+   upstream, and are recorded here like any other change. When one applies to upstream too, offer it
+   upstream as well.
+7. **Upstream's architecture still binds**, unless a row here records a deliberate departure:
+   - no daemon, and a bounded `find`;
+   - no sender, and no `openoutsend` import;
+   - the environment as the only configuration;
+   - stdout carries results only;
+   - spending is opt-in;
+   - the GP trains on the LLM's verdict alone.
+
+   [CLAUDE.md](CLAUDE.md) and [ARCHITECTURE.md](ARCHITECTURE.md) state these, and they are
+   maintained for the fork.
+8. **The CLI contract has four readers**: the code, CLAUDE.md, ARCHITECTURE.md and
+   `skills/find-leads/SKILL.md`. A change to a verb, flag, export column or `ErrorType` lands in
+   all four in one PR.

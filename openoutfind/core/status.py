@@ -112,6 +112,7 @@ def _brief() -> dict | None:
     return {
         "rules": brief.rules,
         "written_by": brief.written_by,
+        "buyer": brief.buyer,
         "updated_at": brief.updated_at.isoformat(timespec="seconds"),
     }
 

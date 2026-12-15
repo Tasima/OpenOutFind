@@ -201,11 +201,14 @@ class Brief(models.Model):
     rest of what the pipeline produced. One row; ``core/pipeline/brief.py`` owns it.
 
     ``written_by`` is the model id that wrote it, or ``--brief`` when the caller handed
-    it in.
+    it in. ``buyer`` is the shape it was written for, ``person`` or ``company``
+    (``OPENOUTFIND_BUYER``, or what the writer read off the two texts), and blank for a
+    handed-in brief given without the variable.
     """
 
     rules = models.TextField()
     written_by = models.CharField(max_length=100)
+    buyer = models.CharField(max_length=10, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

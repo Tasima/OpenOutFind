@@ -3,11 +3,10 @@
   "description": "Find qualified B2B leads from inside Claude Code — drives the OpenOutFind CLI, reads the CSV it prints, and hands the rows to whatever you send with.",
   "version": "0.1.0",
   "author": {
-    "name": "OpenOutFind",
-    "email": "hello@openoutreach.app"
+    "name": "OpenOutFind (Tasima fork)"
   },
-  "homepage": "https://openoutreach.app",
-  "repository": "https://github.com/eracle/OpenOutFind",
+  "homepage": "https://github.com/Tasima/OpenOutFind",
+  "repository": "https://github.com/Tasima/OpenOutFind",
   "license": "Apache-2.0",
   "keywords": [
     "lead-generation",

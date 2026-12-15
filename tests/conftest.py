@@ -61,7 +61,10 @@ def _no_live_brief_writer():
     Every prompt reads the brief first (``pipeline/brief.py``), so a test that patches one
     prompt's ``Agent`` would otherwise feed that fake to the brief's writer too.
     """
-    with patch("openoutfind.core.pipeline.brief._write_with_llm", return_value=""):
+    from openoutfind.core.pipeline.brief import _WrittenBrief
+
+    with patch("openoutfind.core.pipeline.brief._write_with_llm",
+               return_value=_WrittenBrief(buyer="company", rules="")):
         yield
 
 

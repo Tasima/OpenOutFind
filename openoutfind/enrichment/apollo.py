@@ -61,6 +61,7 @@ _RETRY = Retry(
     backoff_factor=5,
     backoff_max=120,
     respect_retry_after_header=True,
+    retry_after_max=120,  # urllib3's default would let one 429 hold the run for 6 hours
     raise_on_status=True,
 )
 
@@ -192,7 +193,10 @@ def _post(url: str, params: dict) -> dict:
     })
 
     try:
-        response = session.post(url, params=params, timeout=_HTTP_TIMEOUT_S)
+        # Never followed: requests strips only ``Authorization`` on a cross-host redirect,
+        # and the key rides in ``x-api-key``. ``_raise_for_status`` refuses the 30x.
+        response = session.post(url, params=params, timeout=_HTTP_TIMEOUT_S,
+                                allow_redirects=False)
         _raise_for_status(response)
         return response.json()
     except requests.exceptions.RetryError as exc:
@@ -206,6 +210,10 @@ def _post(url: str, params: dict) -> dict:
 
 def _raise_for_status(response: requests.Response) -> None:
     """Turn an error status into ``ApolloUnavailable``, narrowed by what it means."""
+    if 300 <= response.status_code < 400:
+        raise ApolloUnavailable(
+            f"Apollo redirected the call (HTTP {response.status_code}) — not followed, "
+            "so the key is not sent on")
     if response.ok:
         return
 

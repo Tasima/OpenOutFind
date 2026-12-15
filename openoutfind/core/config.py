@@ -51,6 +51,12 @@ REQUIRED_ICP_FIELDS = ("product_docs", "campaign_target")
 # An install without one cannot search at all, so it is required rather than optional.
 REQUIRED_DISCOVERY_FIELDS = ("bettercontact_api_key",)
 
+# Who the buyer is, as `OPENOUTFIND_BUYER` names it: a person inside a company that buys
+# (`company`), or a person who runs their own practice, where person and business are one
+# (`person`). Blank means the brief's writer reads it off the two texts and stops the run
+# with `buyer_unclear` when they do not say (`core/pipeline/brief.py`).
+BUYER_SHAPES = ("person", "company")
+
 
 @dataclass(frozen=True)
 class SiteConfig:
@@ -93,6 +99,9 @@ class SiteConfig:
     # prompt in the tool is written from.
     product_docs: str = ""
     campaign_target: str = ""
+    # Optional: `person` or `company`, the shape of the buyer the brief is written for
+    # (`BUYER_SHAPES`). Blank lets the brief's writer infer it from the two texts above.
+    buyer: str = ""
 
     # Optional: the most qualified leads one company may supply (core/company_cap.py). A
     # campaign's answer like the two above, fixed for its life. Blank means no cap.

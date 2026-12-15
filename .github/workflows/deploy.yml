@@ -5,9 +5,16 @@ on:
     branches: [main]
     tags: ["v*"]
 
+# Every job reads the repository and nothing more unless it says so below — the test job
+# runs freshly resolved dependencies, and none of them needs a token that can write.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: eracle/openoutfind
+  # The fork's own image. Upstream publishes ghcr.io/eracle/openoutfind; this fork never
+  # pushes under upstream's name (FORK.md, rule 4).
+  IMAGE_NAME: tasima/openoutfind
 
 jobs:
   test:
@@ -39,8 +46,17 @@ jobs:
   # Tags do not publish. They are still worth cutting as human markers (and the image job
   # below reads them for its semver tags), but a tag on an already-published commit would
   # only collide with the version that commit already shipped.
+  #
+  # **Fork:** the PyPI name `openoutfind` belongs to upstream (eracle/OpenOutFind), so this
+  # job is off until the fork has a distribution name of its own and a trusted publisher
+  # registered for it. To turn it on: rename `[project].name` in pyproject.toml, register
+  # the publisher on PyPI against this file and the `pypi` environment, then set the
+  # repository variable PYPI_DIST_NAME to that name. See FORK.md, *Open items*.
   publish-pypi:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main'
+      && github.repository == 'Tasima/OpenOutFind'
+      && vars.PYPI_DIST_NAME != ''
     needs: test
     runs-on: ubuntu-latest
     # Required: the PyPI trusted publisher is registered against this workflow filename
@@ -48,6 +64,7 @@ jobs:
     # every push behind a manual approval, which is the thing this job exists to remove.
     environment: pypi
     permissions:
+      contents: read
       id-token: write # PyPI trusted publishing
     steps:
       - uses: actions/checkout@v4
@@ -73,8 +90,10 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"${version}\"/" pyproject.toml
           echo "value=${version}" >> "$GITHUB_OUTPUT"
 
+      # Pinned, with the build backend (`pyproject.toml`'s `hatchling`): this job holds the
+      # token that can publish, so what runs in it is chosen, not whatever PyPI serves today.
       - name: Build sdist + wheel
-        run: pipx run build
+        run: pipx run build==1.6.1
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
