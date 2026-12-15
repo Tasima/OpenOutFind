@@ -673,3 +673,47 @@ class TestHubBalance:
             service.requests, "post", side_effect=requests.ConnectionError("boom"),
         ):
             assert service.hub_balance() == {"balance": None, "known": False}
+
+
+# ── where the hub is ─────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestHubUrl:
+    def test_blank_is_upstreams_hub(self):
+        assert service.hub_url() == service.DEFAULT_HUB_URL == "https://hub.openoutreach.app"
+
+    def test_every_call_goes_to_the_configured_hub(self, configure):
+        configure(contacts_api_token="tok", operator_country_code="us",
+                  hub_url="https://hub.example.org/")
+        lead = LeadFactory(profile_url="jane-doe")
+        with patch.object(service.requests, "get", return_value=_resp(200, {})) as get:
+            service.resolve(lead)
+
+        assert get.call_args.args[0] == "https://hub.example.org/api/v2/resolve/"
+
+    def test_a_path_prefix_is_kept(self, configure):
+        configure(hub_url="https://example.org/hub")
+
+        assert service.hub_url() == "https://example.org/hub"
+
+    @pytest.mark.parametrize("url", ["http://localhost:8000", "http://127.0.0.1:8000/",
+                                     "http://[::1]:8000"])
+    def test_plain_http_is_allowed_to_this_machine(self, configure, url):
+        configure(hub_url=url)
+
+        assert service.hub_url() == url.rstrip("/")
+
+    @pytest.mark.parametrize("url", ["http://hub.example.org", "ftp://hub.example.org",
+                                     "hub.example.org", "https://", "https://hub.example.org?x=1",
+                                     "https://hub.example.org#top"])
+    def test_anything_else_is_bad_config(self, configure, url):
+        from openoutfind.core.errors import ErrorType, OpenOutFindError
+
+        configure(hub_url=url)
+
+        with pytest.raises(OpenOutFindError) as exc:
+            service.hub_url()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+        assert "OPENOUTFIND_HUB_URL" in str(exc.value)

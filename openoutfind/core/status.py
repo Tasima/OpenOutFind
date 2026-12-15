@@ -187,9 +187,9 @@ def _hub_balance() -> dict:
     ``_credits()``, which is the configured finder's own prepaid balance. Showing one while
     calling it the other would be worse than showing neither, so it gets its own key.
     """
-    from openoutfind.contacts.service import hub_balance
+    from openoutfind.contacts.service import hub_balance, hub_url
 
-    return hub_balance()
+    return {**hub_balance(), "url": hub_url()}
 
 
 # ── what is blocked, and why ─────────────────────────────────────

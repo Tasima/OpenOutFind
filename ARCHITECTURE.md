@@ -369,7 +369,7 @@ llm             OPENOUTFIND_AI_MODEL, OPENOUTFIND_LLM_API_KEY  (+ LLM_API_BASE, 
 bettercontact   OPENOUTFIND_BETTERCONTACT_API_KEY
 finder          OPENOUTFIND_EMAIL_FINDER (bettercontact | apollo), OPENOUTFIND_APOLLO_API_KEY  (optional)
 account         OPENOUTFIND_OPERATOR_EMAIL, OPENOUTFIND_OPERATOR_COUNTRY  (optional)
-hub             OPENOUTFIND_CONTACTS_API_TOKEN  (optional)
+hub             OPENOUTFIND_CONTACTS_API_TOKEN, OPENOUTFIND_HUB_URL  (optional)
 ```
 
 `check_ready()` runs before any work — from `outfind check`, and from `find` itself, so a scripted
@@ -388,7 +388,9 @@ Four rules, each answering a way this could go quietly wrong:
   through to "missing" would print a variable the operator has already set. `OPERATOR_COUNTRY` is
   one of these (`_check_operator_country`): it decides whether anything is shared with the hub, so
   `Germany` or `DEU` must not read as "outside the EEA" — it has to be an ISO code (`UK` is read as
-  `gb`).
+  `gb`). `HUB_URL` is another (`_check_hub_url` → `contacts.service.hub_url`): blank is upstream's
+  hub, a set value must be https, or http to localhost, since the bearer token and the operator's
+  email ride every hub call; a run pointed at another hub logs which one.
 - **The operator is a row, written once** (`_ensure_operator` → `User`, seeded from the optional
   `OPENOUTFIND_OPERATOR_EMAIL`). Identity is not an answer to be re-read: a renamed variable must
   not rename the person a campaign belongs to, or re-key the contacts store. Without an email the

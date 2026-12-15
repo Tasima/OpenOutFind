@@ -108,11 +108,12 @@ def _render_credits(credits: dict) -> str:
 
 
 def _render_hub(hub: dict) -> str:
+    where = f"Hub store ({hub['url']})"
     if not hub["known"]:
-        return "Hub store: no balance on record — a hub outage, or not registered yet."
+        return f"{where}: no balance on record — a hub outage, or not registered yet."
     if hub["balance"] > 0:
-        return f"Hub store: {hub['balance']} free read(s) — earned by contributing addresses."
-    return "Hub store: no balance — contribute an address to earn a read."
+        return f"{where}: {hub['balance']} free read(s) — earned by contributing addresses."
+    return f"{where}: no balance — contribute an address to earn a read."
 
 
 def _render_blocked(blocked: list[dict]) -> str:

@@ -71,7 +71,8 @@ def check_ready() -> None:
             f"{ENV_PREFIX}AI_MODEL_2 with {ENV_PREFIX}LLM_API_KEY_2 (a fallback model; _3… "
             "for more), "
             f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, {ENV_PREFIX}BUYER, "
-            f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY.",
+            f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY, "
+            f"{ENV_PREFIX}HUB_URL.",
         )
 
     # A malformed cap or finder name stops the run here, before any page is fetched or
@@ -80,6 +81,7 @@ def check_ready() -> None:
     provider.chosen()
     _check_buyer()
     _check_operator_country()
+    _check_hub_url()
 
     if not _agent_qualify_active():
         _check_llm()
@@ -138,6 +140,16 @@ def _check_operator_country() -> None:
             f"{variable_for('operator_country_code')}={value!r} — set your country's "
             "ISO-3166-1 alpha-2 code (gb, de, us), or leave it unset.",
         )
+
+
+def _check_hub_url() -> None:
+    """Refuse a hub address that is not https (or http to this machine), and say which
+    hub a run uses when it is not the default — that is where its pages are shared."""
+    from openoutfind.contacts.service import DEFAULT_HUB_URL, hub_url
+
+    url = hub_url()
+    if url != DEFAULT_HUB_URL:
+        logger.info("contacts store: %s", url)
 
 
 # ── the model ─────────────────────────────────────────────────────
