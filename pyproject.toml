@@ -92,8 +92,9 @@ outfind = "openoutfind.__main__:main"
 
 [project.urls]
 Homepage = "https://openoutreach.app"
-Source = "https://github.com/eracle/OpenOutFind"
-Issues = "https://github.com/eracle/OpenOutFind/issues"
+Source = "https://github.com/Tasima/OpenOutFind"
+Upstream = "https://github.com/eracle/OpenOutFind"
+Issues = "https://github.com/Tasima/OpenOutFind/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["openoutfind"]

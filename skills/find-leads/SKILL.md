@@ -24,8 +24,10 @@ outfind status          # human summary
 outfind status --json   # the same document, for you to parse
 ```
 
-If the command is missing, run it through `uvx` instead — `uvx openoutfind ...` — or install it
-with `pip install openoutfind`. Inside a checkout of the repo, `python manage.py <verb>` is the
+If the command is missing, run it through `uvx` instead —
+`uvx --from git+https://github.com/Tasima/OpenOutFind outfind ...` — or install it with
+`pip install git+https://github.com/Tasima/OpenOutFind`. (The PyPI package `openoutfind` is
+upstream's, eracle/OpenOutFind, and lacks this fork's changes.) Inside a checkout of the repo, `python manage.py <verb>` is the
 same entry point.
 
 `status` never blocks and never spends. It answers `config` (complete, or which `OPENOUTFIND_*`
@@ -49,7 +51,7 @@ these — which is also why nothing ever has to be re-entered in a container or 
 
 **Writing the two campaign texts**: each buyer shape has a fill-in customer description in the
 repo, `templates/person/description.txt` and `templates/company/description.txt`
-(github.com/eracle/OpenOutFind) — the part above *Who buys it?* is `OPENOUTFIND_PRODUCT_DOCS`, the
+(github.com/Tasima/OpenOutFind) — the part above *Who buys it?* is `OPENOUTFIND_PRODUCT_DOCS`, the
 rest `OPENOUTFIND_CAMPAIGN_TARGET`. Help the person fill the one that matches, and set
 `OPENOUTFIND_BUYER` to that shape.
 

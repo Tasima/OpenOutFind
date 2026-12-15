@@ -2,6 +2,15 @@
 
 **Effective upon use of this software**
 
+> **This copy is the Tasima fork of [eracle/OpenOutFind](https://github.com/eracle/OpenOutFind).**
+> It is distributed by the fork's maintainer under the same Apache-2.0 licence and with the same
+> disclaimers. Read "the project" and "the project maintainer" below as upstream's, except for what
+> this fork changes (listed in [FORK.md](FORK.md)), which the fork's maintainer distributes. Three
+> things carry over unchanged and are **not** operated by the fork: the central contacts store at
+> `hub.openoutreach.app` (Section 6, run by upstream's maintainer, which this fork's code still reads
+> from and contributes to), the affiliate links in Section 4 (upstream's), and the OpenOutreach
+> wizard and newsletter (Section 2). The fork never gives an Apollo-resolved address to the store.
+
 OpenOutFind is a self-hosted, open-source **lead finder**. It discovers B2B leads from a **licensed third-party data provider**, qualifies them against your described ICP on your own machine, optionally resolves a work email for the best-fit leads through a **paid third-party email-finder**, and hands the result to you as a file. It is **browserless: it does not use, log into, scrape, or automate any social network or professional-network account, and it stores no such credentials.** By running this software, you acknowledge and accept the following facts, risks, and terms.
 
 > **This package does not send email, and never has a mailbox.** It finds, qualifies and exports; the obligations that come with contacting someone sit with whatever tool you send with — see Sections 4 and 5.

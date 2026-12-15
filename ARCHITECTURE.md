@@ -766,7 +766,10 @@ summary is only worth keeping if something is holding a conversation.
 
 ## Migrations
 
-**One `0001_initial` per app, and no history before it.** Removing the sending leg took a large slice
+**A linear history per app from one `0001_initial`, and no history before it.** Since that cut the
+schema has moved forward by ordinary migrations — `outfind_core` is at `0013_the_brief_knows_its_buyer`
+(the fork's buyer shape, `Brief.buyer`) and `outfind_crm` at `0006` — and every install created from
+`0001_initial` on upgrades through them. Removing the sending leg took a large slice
 of schema with it — the whole `emails` app, two FKs on `Deal`, four send-era states, the freemium
 flag — and the cut was made **clean rather than upgradeable**: the migration history was deleted and
 regenerated, and with it went `core/migration_compat.py` and the `migrate` command override that
@@ -1004,7 +1007,9 @@ Paths relative to `openoutfind/`.
 
 ## Install
 
-**The tool is CLI-first and ships on PyPI**: `uvx --from openoutfind outfind`, or `pip install openoutfind`. The
+**The tool is CLI-first and installs from git**: `uvx --from git+https://github.com/Tasima/OpenOutFind outfind`, or
+`pip install git+https://github.com/Tasima/OpenOutFind`. (`openoutfind` on PyPI is upstream's package and does not
+carry this fork's changes; the fork has no PyPI name yet — see FORK.md.) The
 console script is `openoutfind/__main__.py:main`; `manage.py` is a shim over it for a checkout.
 Everything the install writes hangs off one root — `settings.state_dir()`, the checkout when
 `manage.py` sits beside the package and `~/.openoutfind` otherwise, because a wheel's `ROOT_DIR` is
@@ -1035,7 +1040,7 @@ and sets `restart: "no"` — one container is one bounded job, and a restart pol
 
 - `tests.yml` — native pytest on push / PRs (Python 3.12, `uv pip install -e ".[dev]"`).
 - `deploy.yml` — **on every push to `main`**, and on `v*` tags. Runs the tests, then builds
-  + pushes `ghcr.io/eracle/openoutfind`. Image tags: `latest` (default branch only), `sha-<commit>`, and
+  + pushes `ghcr.io/tasima/openoutfind` (the fork's own image; upstream's is `ghcr.io/eracle/openoutfind`). Image tags: `latest` (default branch only), `sha-<commit>`, and
   semver (`v*` tags only).
 
   **There is no release gate, on either artifact.** Merging to `main` republishes `:latest` *and*
@@ -1049,6 +1054,11 @@ and sets `restart: "no"` — one container is one bounded job, and a restart pol
   pinned `build==1.6.1` over a pinned backend (`hatchling==1.33.0`), since it holds the OIDC token
   that can publish. Third-party actions are still pinned by tag; pinning them to commit SHAs is the
   next step.
+- **In the fork, `publish-pypi` is off** until the fork has a PyPI name of its own: the job's `if:`
+  requires `github.repository == 'Tasima/OpenOutFind'` and a non-empty repository variable
+  `PYPI_DIST_NAME`. Turning it on means renaming `[project].name`, registering a trusted publisher
+  for that name against `deploy.yml` + environment `pypi`, cutting the base tag `v<base>.0` in the
+  fork, and setting the variable. What follows describes the job once it is on.
 - **Every green push to `main` is a PyPI release** (`publish-pypi`): sdist + wheel through trusted
   publishing (OIDC, environment `pypi` — no API token in the repo), with `skip-existing` so a re-run
   is a no-op rather than a red build. **`needs: test` is the entire gate**, which makes `main` the

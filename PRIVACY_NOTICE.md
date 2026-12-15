@@ -2,6 +2,12 @@
 
 _This notice explains how the central contacts store operated at `hub.openoutreach.app` collects, uses, and discloses personal data. It is published for the people whose work contact details may appear in the store and for the operators who contribute to and read from it._
 
+> **Fork note.** This notice is upstream's, kept verbatim because the store it describes is
+> upstream's. The Tasima fork of OpenOutFind does not operate the store. Its code contributes to and
+> reads from the store under the same rules, and stricter in one respect: an operator country that
+> is not an ISO code stops the run, and a person located in the EEA/UK/CH is never shared (see
+> [FORK.md](FORK.md)).
+
 ## Who operates the store
 
 The store is operated by the maintainer of the open-source project **OpenOutreach**. It holds two kinds of record pooled across the OpenOutreach operator network: **work email addresses**, so a contact one operator has already resolved can be served to another, lowering each operator's email-finder spend as coverage grows; and **professional profiles** returned by operators' prospect searches, so the pool of business contacts does not depend on any one data provider staying available.

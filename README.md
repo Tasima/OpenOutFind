@@ -2,16 +2,21 @@
 
 # OpenOutFind — open-source AI agent for B2B lead generation
 
+> **This is the Tasima fork of [eracle/OpenOutFind](https://github.com/eracle/OpenOutFind).** It is
+> an independent fork: it adds buyer-shape briefs (`OPENOUTFIND_BUYER`) and a security-hardening
+> pass, publishes its own image, and pulls from upstream selectively. What differs from upstream,
+> and why, is in **[FORK.md](FORK.md)**; how to work on it is in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
 > **Describe your product. Define your target market. The AI finds the people who fit — and tells you why each one does.**
 >
 > Self-hosted CLI. The output is a CSV your cold-email tool can send.
 
 <div align="center">
 
-[![GitHub stars](https://img.shields.io/github/stars/eracle/OpenOutFind.svg?style=flat-square&logo=github)](https://github.com/eracle/OpenOutFind/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/eracle/OpenOutFind.svg?style=flat-square&logo=github)](https://github.com/eracle/OpenOutFind/network/members)
+[![GitHub stars](https://img.shields.io/github/stars/Tasima/OpenOutFind.svg?style=flat-square&logo=github)](https://github.com/Tasima/OpenOutFind/stargazers)
+[![GitHub forks](https://img.shields.io/github/forks/Tasima/OpenOutFind.svg?style=flat-square&logo=github)](https://github.com/Tasima/OpenOutFind/network/members)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](https://www.apache.org/licenses/LICENSE-2.0)
-[![Open Issues](https://img.shields.io/github/issues/eracle/OpenOutFind.svg?style=flat-square&logo=github)](https://github.com/eracle/OpenOutFind/issues)
+[![Open Issues](https://img.shields.io/github/issues/Tasima/OpenOutFind.svg?style=flat-square&logo=github)](https://github.com/Tasima/OpenOutFind/issues)
 
 <br/>
 
@@ -34,7 +39,7 @@ Two things make that different from what you may have used before:
 
 It has **zero platform-ToS surface**: browserless, no social-network account, no scraping. There is no account to get banned, because there is no account.
 
-> **Rather not run it yourself?** I run it for you. Tell me what you sell and who buys it at
+> **Rather not run it yourself?** Upstream's maintainer (not this fork) offers it as a service. Tell me what you sell and who buys it at
 > **[openoutreach.app](https://openoutreach.app/?utm_source=github&utm_medium=readme&utm_campaign=openoutfind)**
 > and I send back ten LinkedIn profiles that fit, each with the reason written out, free. After
 > that it's $2 a lead. Nothing to install, no keys, no account.
@@ -127,7 +132,7 @@ Two things that are *not* privileges, and that is the point:
 - 🛡️ **Zero platform-ToS surface** — browserless, no social-network account, no scraping — nothing to get banned
 - 💸 **Pay only for what resolves** — searching is free; a paid lookup is rationed and billed on a verified hit
 - 📤 **Exports where you already work** — CSV in the shape the sequencer importers expect
-- ⚡ **One-command setup** — `uvx --from openoutfind outfind find 10`, configured by four environment variables, no container required
+- ⚡ **One-command setup** — `uvx --from git+https://github.com/Tasima/OpenOutFind outfind find 10`, configured by four environment variables, no container required
 
 Every comparable tool that qualifies leads for you is paid SaaS. This one is open source under Apache 2.0, runs on your machine, and you bring your own provider keys.
 
@@ -160,16 +165,22 @@ The BetterContact link above is an **affiliate link** — signing up through it 
 ## ⚡ Quick Start
 
 ```bash
-uvx --from openoutfind outfind find 10
+uvx --from git+https://github.com/Tasima/OpenOutFind outfind find 10
 ```
 
 or, if you would rather install it:
 
 ```bash
-pip install openoutfind && outfind find 10
+pip install git+https://github.com/Tasima/OpenOutFind && outfind find 10
 ```
 
+> `uvx --from openoutfind` / `pip install openoutfind` install **upstream's** package from PyPI,
+> which has neither buyer shapes nor this fork's security changes. The fork has no PyPI name of its
+> own yet (see [FORK.md](FORK.md), *Open items*).
+
 **You configure it with three things, and they live in your environment** (`OPENOUTFIND_*`): what you sell and to whom, an LLM key, and a BetterContact key. Your own email and country are optional: the email gives the install an identity in the shared contacts store, and an EEA/UK/CH country stops it contributing there. **What leaves your machine otherwise**: every page of Lead Finder results, minus the employer's free-text description and with a profile vector computed locally, and every work email a paid finder resolves — to `hub.openoutreach.app`, never for people in the EEA/UK/CH (see the [Legal Notice](./LEGAL_NOTICE.md) §6). Nothing is stored and nothing is prompted for — `find` reads them on every run and stops naming anything missing, and `outfind check` does the same deliberately, prints what it read and spends nothing. (If you would rather be *asked*, [OpenOutreach](https://github.com/eracle/OpenOutreach) is the one-install bundle with the wizard.) What the pipeline *finds* lives in `~/.openoutfind/data`, so stopping and starting loses nothing: the number you ask for is *more than you already have*, so running it again continues where it left off. No browser, no daemon manager, no container.
+
+**Who is the buyer?** Optionally set `OPENOUTFIND_BUYER` to `company` (someone inside a company that buys) or `person` (someone running their own practice, where person and business are one). Start from the matching fill-in description, [`templates/company/description.txt`](templates/company/description.txt) or [`templates/person/description.txt`](templates/person/description.txt): the part above *Who buys it?* is `OPENOUTFIND_PRODUCT_DOCS`, the rest `OPENOUTFIND_CAMPAIGN_TARGET`. Left blank, the shape is read off your two texts, and a run whose texts do not say stops as `buyer_unclear` instead of guessing.
 
 **The three verbs:**
 
@@ -190,7 +201,7 @@ verdict, never printed and never counted toward the goal — handy when the same
 who already has some of its leads. URLs match with the host lowercased and the query, fragment and
 trailing slash dropped.
 
-Running it on a server instead? A Docker image is published to GitHub Container Registry for exactly that — see the **[Docker Guide](./docs/docker.md)**.
+Running it on a server instead? This fork's Docker image is published to GitHub Container Registry as `ghcr.io/tasima/openoutfind` for exactly that — see the **[Docker Guide](./docs/docker.md)**.
 
 ---
 
@@ -199,7 +210,7 @@ Running it on a server instead? A Docker image is published to GitHub Container 
 This repo ships a **Claude Code plugin**, so you can pull leads without leaving your agent session:
 
 ```
-/plugin marketplace add eracle/OpenOutFind
+/plugin marketplace add Tasima/OpenOutFind
 /plugin install openoutfind@openoutfind
 ```
 
@@ -221,7 +232,7 @@ For contributors or if you prefer running directly on your machine.
 
 ### 1. Clone & Set Up
 ```bash
-git clone https://github.com/eracle/OpenOutFind.git
+git clone https://github.com/Tasima/OpenOutFind.git
 cd OpenOutFind
 
 # Install deps, run migrations, and bootstrap CRM
@@ -276,7 +287,7 @@ enrichment on top, never a precondition — so the file can carry rows with a bl
 | 📤 **Export That Just Imports**    | CSV in the exact column names Instantly and Smartlead expect, so a file imports without column mapping. One record schema, one translation layer, no privileged path for our own sender. |
 | 💾 **Built-in CRM**               | Django Admin — browse Leads, Companies and Deals, and read every verdict. Everything is local and everything exports. |
 | 🔄 **Stateful Pipeline**          | Tracks deal states in a local DB — fully resumable, nothing scheduled in advance, no queue table.                   |
-| ⚡ **One-Command Install**          | `uvx --from openoutfind outfind find 10` — a Python CLI configured entirely by environment variables, no browser and no container. A Docker image exists for running it on a server. |
+| ⚡ **One-Command Install**          | `uvx --from git+https://github.com/Tasima/OpenOutFind outfind find 10` — a Python CLI configured entirely by environment variables, no browser and no container. A Docker image exists for running it on a server. |
 | 🤖 **Built For Agents**            | One bounded call: ask for an amount, get the rows on stdout and an exit code that means *I got what you asked for*. No daemon to supervise, no file to discover, nothing to poll. `--json` gives you the records as JSON Lines and the outcome as one object on stderr. |
 
 ---
@@ -320,6 +331,9 @@ Behaviour is configured by the environment (see [docs/configuration.md](docs/con
 
 ```
 ├── docs/                             # architecture, configuration, docker, lifecycle, testing
+├── templates/                        # one folder per buyer shape (person/, company/): the
+│                                     #   customer description + the brief prompt; infer.j2
+├── skills/find-leads/                # the Claude Code skill (with .claude-plugin/)
 ├── openoutfind/                      # single source package; Django apps nested inside
 │   ├── __main__.py                  # the `outfind` console script — the entry point
 │   ├── settings.py                  # Django settings (SQLite at ~/.openoutfind/data/db.sqlite3)
@@ -332,13 +346,17 @@ Behaviour is configured by the environment (see [docs/configuration.md](docs/con
 ├── manage.py                         # checkout shim over openoutfind/__main__.py
 ├── pyproject.toml                   # package metadata, dependencies, console script
 ├── local.yml                        # Docker Compose — the server deploy only
-└── Makefile                         # Shortcuts (setup, find, admin, test)
+├── Makefile                         # Shortcuts (setup, find, admin, test)
+├── FORK.md                          # what this fork changed from upstream, and its rules
+└── CONTRIBUTING.md                  # how to work on the fork
 ```
 
 ---
 
 ## 📚 Documentation
 
+- [Fork notes: changes from upstream, and the fork's rules](./FORK.md)
+- [Contributing](./CONTRIBUTING.md)
 - [Architecture](./docs/architecture.md)
 - [Configuration](./docs/configuration.md)
 - [Docker Installation](./docs/docker.md)
@@ -349,16 +367,16 @@ Behaviour is configured by the environment (see [docs/configuration.md](docs/con
 
 ## 💬 Channel
 
-Join for support and discussions:
-[Telegram Channel](https://t.me/openoutreach)
+For this fork, open an [issue](https://github.com/Tasima/OpenOutFind/issues). Upstream's community
+channel is [Telegram](https://t.me/openoutreach); questions about this fork's changes belong here,
+not there.
 
 ---
 
-### 🗓️ Book a Free 15-Minute Call
+### 🗓️ Book a Free 15-Minute Call (upstream)
 
-Got a specific use case, feature request, or questions about setup?
-
-Book a **free 15-minute call** — I'd love to hear your needs and improve the tool based on real feedback.
+Upstream's maintainer, eracle, offers calls about OpenOutFind itself:
+a **free 15-minute call** — I'd love to hear your needs and improve the tool based on real feedback.
 
 <div align="center">
 
@@ -368,9 +386,9 @@ Book a **free 15-minute call** — I'd love to hear your needs and improve the t
 
 ---
 
-### ❤️ Support OpenOutFind
+### ❤️ Support OpenOutFind (upstream)
 
-This project is built in spare time to provide powerful, **free** open-source growth tools. Your sponsorship funds faster updates and keeps it free for everyone.
+The sponsorship below funds upstream, eracle/OpenOutFind, which this fork builds on. This project is built in spare time to provide powerful, **free** open-source growth tools. Your sponsorship funds faster updates and keeps it free for everyone.
 
 <div align="center">
 
@@ -405,11 +423,11 @@ By using this software you accept the [Legal Notice](LEGAL_NOTICE.md). It covers
 
 <div align="center">
 
-<a href="https://star-history.com/#eracle/OpenOutFind&Date">
+<a href="https://star-history.com/#Tasima/OpenOutFind&Date">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=eracle/OpenOutFind&type=Date&theme=dark" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=eracle/OpenOutFind&type=Date" />
-   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=eracle/OpenOutFind&type=Date" width="400" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Tasima/OpenOutFind&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Tasima/OpenOutFind&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Tasima/OpenOutFind&type=Date" width="400" />
  </picture>
 </a>
 
