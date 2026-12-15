@@ -209,6 +209,27 @@ What a program depends on, and the reason both exist as one place rather than a 
   `bad_config: OPENOUTFIND_LLM_API_KEY`. It used to catch `Exception`, so when `anthropic` 1.0.0
   dropped `temperature` the resulting `TypeError` in our own process read as a rejected key and sent
   the operator after credentials that were fine. A broken install is a bug and gets its traceback.
+  It returns `(error type, message)`: a model at capacity is `llm_unavailable`, never `bad_config`
+  (a spent free quota used to read as a rejected key).
+- **The model is a chain** (`core/llm.py:build_llm_chain`). `config.model_slots()` reads
+  `AI_MODEL`/`LLM_API_KEY`/`LLM_API_BASE` as slot 1 and the same triple numbered `_2`, `_3`… as
+  fallbacks, ending at the first unset `AI_MODEL_n`; every unbenched slot is wrapped, in order, in
+  one pydantic-ai `FallbackModel` — always, even one slot, so capacity fails one way. `_falls_back`
+  is its `fallback_on`: it switches on **capacity** (rate limit, exhausted quota, overloaded,
+  unavailable, 5xx, timeout, connection) and on nothing else, so a rejected key or a malformed
+  request still stops the run instead of hiding behind a working fallback. A **quota** error or a
+  **rate limit** — which only arrives once the SDK's own 8 retries gave up, and is how Groq reports
+  its daily limit — **benches** the model for the rest of the process (`_BENCHED`, in memory, keyed
+  on the name the error carries; nothing is stored, so the next run tries it again); the transient
+  ones switch without benching. Every call site builds a fresh `Agent(get_llm_model())`, so a
+  benched model is gone from the next call. `run_agent_sync` turns the `FallbackExceptionGroup` of a
+  chain with no model left into `LLMUnavailable` (`llm_unavailable`, naming each model and its
+  error), and logs at DEBUG which model answered — with the INFO line `_falls_back` writes on each
+  switch, the only trace of which model judged a verdict. The ping goes through the same chain, so a
+  spent primary benches at the door and the run starts on the fallback. Every builder retries: the
+  OpenAI, Anthropic, Groq and `openai_compatible` clients `max_retries=8`, Gemini
+  `HttpRetryOptions(attempts=9)` (google-genai retries nothing by default, which would bench Gemini
+  on its first per-minute burst). A schema-invalid answer is not a request error and does not switch.
 - **The provider's refusals are three different things**, typed at the HTTP boundary in
   `bettercontact._request`: 401 → `provider_auth`, 402 → `provider_out_of_credits`, an exhausted 429
   backoff → `provider_rate_limited`. Everything else stays `provider_unavailable`.
@@ -343,7 +364,8 @@ in its own `SiteConfig` and exports these names to both children.
 
 ```
 campaign        OPENOUTFIND_PRODUCT_DOCS, OPENOUTFIND_CAMPAIGN_TARGET  (+ MAX_PER_COMPANY, BUYER = person | company, optional)
-llm             OPENOUTFIND_AI_MODEL, OPENOUTFIND_LLM_API_KEY  (+ LLM_API_BASE, required for openai_compatible:*)
+llm             OPENOUTFIND_AI_MODEL, OPENOUTFIND_LLM_API_KEY  (+ LLM_API_BASE, required for openai_compatible:*;
+                + AI_MODEL_2 / LLM_API_KEY_2 / LLM_API_BASE_2, _3…, a fallback chain, optional)
 bettercontact   OPENOUTFIND_BETTERCONTACT_API_KEY
 finder          OPENOUTFIND_EMAIL_FINDER (bettercontact | apollo), OPENOUTFIND_APOLLO_API_KEY  (optional)
 account         OPENOUTFIND_OPERATOR_EMAIL, OPENOUTFIND_OPERATOR_COUNTRY  (optional)
@@ -448,7 +470,7 @@ already exportable and merely gained an address, something no timestamp on the r
 **What ends a job short, in the vocabulary of `core/errors.py`:** `goal_unreached` (nothing left to
 do, or `Ctrl-C` — the operator's own deadline, since the one case with no natural bound is a store
 whose leads are all rejected), `bad_config` when a `HALTING_ERRORS` exception says the model
-rejected the request, or `qualify_pending` when `find --agent-qualify` opted a candidate out of the
+rejected the request, `llm_unavailable` when every model in the chain is at capacity, or `qualify_pending` when `find --agent-qualify` opted a candidate out of the
 `AI_MODEL` call — see the `qualify.py` entry under `core/pipeline/` below. Provider refusals keep
 their own types. A `qualify_pending` stop in plain mode also narrates the candidate's
 `profile_url` and `profile_text` on stderr (`find._narrate_pending_candidate`), since the error line
@@ -556,7 +578,9 @@ they catch the failures they can actually meet and return an explicit state, so 
 `deal.not_before` — that is the only retry mechanism there is, and it is also what lets a bounded job
 end honestly: a row that waits stops being due, so `run_one_action` can return `False` and mean it.
 `HALTING_ERRORS` (today `ModelHTTPError`) is the exception: a misconfigured LLM key ends the job with
-a typed `bad_config` line rather than being retried forever behind an `alive` log line.
+a typed `bad_config` line rather than being retried forever behind an `alive` log line. Capacity never
+reaches it: the chain switches past a model at capacity, and a chain with none left raises
+`LLMUnavailable`, which `job.py` ends as `llm_unavailable`.
 
 1. **`buy_address`** (`enrichment/lookup.py`) — resolves cheapest-first: an address already on the lead → `RESOLVED`; the free hub cache (`contacts.resolve`) → `RESOLVED`; else `bettercontact.submit` fires a job, stores `lookup_request_id`, and parks at `FINDING_EMAIL`. Couldn't-submit (no key, API down) stays in `READY_TO_FIND_EMAIL` — no credit spent, no handle to poll — but **backs the deal off first** (`_back_off`, the same doubling the poll uses). Without that the row is still due on the next pass, so the same deal is re-picked immediately and forever: noise every few seconds under the daemon, an endless job now that a run stops only when nothing can advance. *Queued* and *due* are different things.
 2. **`check_lookup`** (same module) — polls `lookup_request_id` once: hit → `RESOLVED` + hub give-back; miss → `NO_EMAIL_FOUND` (no reason, blank outcome); still-running → double `not_before`. **The only terminal outcomes are the provider's own** — no deadline, no attempt limit. Both were tried: past the deadline the leg abandoned the job and reverted the deal, where the buy step bought a *second* job for the same lead, so a provider outage became a hot resubmit loop (418 submits and 4,512 polls in a week for ~40 leads, none terminating). Doubling makes waiting nearly free (a week costs 17 polls) and refuses to mislabel — a timeout is evidence about the provider, not about the lead. The interval rails at `COLLECT_BACKOFF_MAX_S` (a month) only so `datetime` can still express it. A deal parked here with an **empty** `lookup_request_id` has no job and never cost a credit, so row 1 routes it to **`reclaim_lookup`** → `READY_TO_FIND_EMAIL` instead. The row used to `.exclude(lookup_request_id="")` and skip it, which stranded it in a state no other row claims — measured on a live install: two deals stuck for 206 hours.

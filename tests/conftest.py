@@ -109,6 +109,16 @@ def _no_fit_survives_a_test():
 
 
 @pytest.fixture(autouse=True)
+def _no_benched_model_survives_a_test():
+    """A model benched for capacity stays benched for the process, which here is the suite."""
+    from openoutfind.core.llm import reset_bench
+
+    reset_bench()
+    yield
+    reset_bench()
+
+
+@pytest.fixture(autouse=True)
 def _no_run_mode_survives_a_test():
     """``--agent-qualify`` and ``--exclude`` live in contextvars, which a test's thread
     carries into the next test unless they are put back."""

@@ -39,6 +39,8 @@ from openoutfind.core.config import (
     ENV_PREFIX,
     SiteConfig,
     missing,
+    missing_fallback_keys,
+    model_slots,
     variable_for,
 )
 from openoutfind.core import company_cap
@@ -66,6 +68,8 @@ def check_ready() -> None:
             ErrorType.ONBOARDING_INCOMPLETE,
             "not ready to find — set " + ", ".join(unsatisfied) + ".\n"
             f"Optional: {ENV_PREFIX}LLM_API_BASE (required for openai_compatible:*), "
+            f"{ENV_PREFIX}AI_MODEL_2 with {ENV_PREFIX}LLM_API_KEY_2 (a fallback model; _3… "
+            "for more), "
             f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, {ENV_PREFIX}BUYER, "
             f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY.",
         )
@@ -94,7 +98,8 @@ def missing_variables() -> dict[str, list[str]]:
         # `--agent-qualify` never calls AI_MODEL for a verdict — the whole point is a
         # calling agent answering instead of a second, separately-keyed model — so an
         # install running only that way is not asked for a key it will never spend.
-        "llm": [] if _agent_qualify_active() else missing(config, REQUIRED_LLM_FIELDS),
+        "llm": [] if _agent_qualify_active() else (
+            missing(config, REQUIRED_LLM_FIELDS) + missing_fallback_keys()),
         "bettercontact": missing(config, REQUIRED_DISCOVERY_FIELDS),
     }
     return {group: names for group, names in groups.items() if names}
@@ -148,12 +153,20 @@ def _check_llm() -> None:
     from openoutfind.core.llm import verify_llm_credentials
 
     config = SiteConfig.load()
-    refused = verify_llm_credentials(config.ai_model, config.llm_api_key, config.llm_api_base)
+    slots = model_slots(config)
+    refused = verify_llm_credentials(slots)
     if refused:
-        raise OpenOutFindError(
-            ErrorType.BAD_CONFIG, f"{config.ai_model} refused these credentials: {refused}")
+        error_type, detail = refused
+        if error_type == ErrorType.LLM_UNAVAILABLE:
+            raise OpenOutFindError(error_type, f"no model answered the check: {detail}")
+        who = config.ai_model if len(slots) == 1 else "a model in the chain"
+        raise OpenOutFindError(ErrorType.BAD_CONFIG, f"{who} refused these credentials: {detail}")
 
-    logger.info("judging with %s", config.ai_model)
+    fallbacks = [slot.ai_model for slot in slots[1:]]
+    if fallbacks:
+        logger.info("judging with %s (fallbacks: %s)", config.ai_model, ", ".join(fallbacks))
+    else:
+        logger.info("judging with %s", config.ai_model)
 
 
 # ── the operator ──────────────────────────────────────────────────

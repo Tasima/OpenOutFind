@@ -42,6 +42,9 @@ _ALIASES = {"operator_country_code": "OPERATOR_COUNTRY"}
 # error naming it. Requiring it here would stop an Anthropic install over a value it
 # never looks at.
 REQUIRED_LLM_FIELDS = ("ai_model", "llm_api_key")
+# A fallback chain (`model_slots`) adds `AI_MODEL_2`/`LLM_API_KEY_2`/`LLM_API_BASE_2`, then
+# `_3`…, read beside these rather than as `SiteConfig` fields, so the primary model is
+# configured exactly as without one.
 
 # What the ICP is written from. Without these there is no seed, no anchor and no verdict
 # — every LLM call this tool makes renders one of them into its prompt.
@@ -117,6 +120,44 @@ class SiteConfig:
         """This run's configuration, read from `OPENOUTFIND_*`."""
         return cls(**{field.name: _from_environment(variable_for(field.name))
                       for field in fields(cls)})
+
+
+@dataclass(frozen=True)
+class ModelSlot:
+    """One model of the chain, with the credentials that build it."""
+
+    ai_model: str
+    api_key: str
+    api_base: str = ""
+
+
+def slot_variables(n: int) -> tuple[str, str, str]:
+    """The ``AI_MODEL``/``LLM_API_KEY``/``LLM_API_BASE`` variables of fallback slot *n* (n ≥ 2)."""
+    return tuple(f"{variable_for(name)}_{n}" for name in ("ai_model", "llm_api_key", "llm_api_base"))
+
+
+def model_slots(config: SiteConfig | None = None) -> list[ModelSlot]:
+    """The models a call may use, in the order they are tried.
+
+    Slot 1 is ``AI_MODEL``/``LLM_API_KEY``/``LLM_API_BASE``, exactly as without a chain. Each
+    fallback is the same triple numbered ``_2``, ``_3``… and the chain ends at the first
+    unset ``AI_MODEL_n``. A provider that runs out of capacity hands the call to the next
+    (``core/llm.py:build_llm_chain``); nothing here is stored.
+    """
+    config = config or SiteConfig.load()
+    slots = [ModelSlot(config.ai_model, config.llm_api_key, config.llm_api_base)]
+    n = 2
+    while ai_model := _from_environment(slot_variables(n)[0]):
+        _, key, base = slot_variables(n)
+        slots.append(ModelSlot(ai_model, _from_environment(key), _from_environment(base)))
+        n += 1
+    return slots
+
+
+def missing_fallback_keys() -> list[str]:
+    """``LLM_API_KEY_n`` for every fallback slot that names a model and no key."""
+    return [slot_variables(n)[1] for n, slot in enumerate(model_slots(), start=1)
+            if n >= 2 and not slot.api_key]
 
 
 def variable_for(field_name: str) -> str:

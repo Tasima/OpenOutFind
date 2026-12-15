@@ -254,6 +254,24 @@ class TestStoppingShort:
         assert result.stopped_because == ErrorType.BAD_CONFIG
         assert "llm_api_key" in result.detail
 
+    def test_every_model_at_capacity_ends_the_job_with_its_rows(self, site_config):
+        """Not a bad key, and the leads already found stand."""
+        from openoutfind.core.errors import LLMUnavailable
+
+        def find_then_run_out(_site_config, buy_addresses=True, max_new_lookups=None):
+            from openoutfind.crm.models import Deal
+            if not Deal.objects.exists():
+                exportable_deal()
+                return True
+            raise LLMUnavailable("every model is at capacity — first: ModelRateLimitError")
+
+        with patch("openoutfind.core.cycle.run_one_action", side_effect=find_then_run_out):
+            result = run_job(site_config, Goal(10))
+
+        assert result.stopped_because == ErrorType.LLM_UNAVAILABLE
+        assert result.produced == 1
+        assert "first: ModelRateLimitError" in result.detail
+
     def test_ctrl_c_hands_back_the_rows_not_a_stack_trace(self, site_config):
         """The operator's own deadline, for the one case with no natural bound: a
         site_config whose leads are all rejected keeps finding, keeps rejecting, and every
