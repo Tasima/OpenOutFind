@@ -28,7 +28,16 @@ Throughout this notice, an **operator** is a person running a self-hosted instan
 
 With a profile record the store also holds a **384-dimension numeric profile vector** (an "embedding"): a compact mathematical representation of the professional fields, **computed on the operator's own machine**, used to rank people by how closely they resemble a business's ideal customer. Email records sent by older versions of the software may carry one too. It records which operator token sent each record (provenance), which software build sent it, and when.
 
-**What is _not_ collected:** no phone number, postal address, personal email, photo, or free-text description of the employer; no special-category data.
+**Company records.** With each page of search results the store also receives one record per distinct employer the page named, **with no person attached**:
+
+| Field | Example | Why it is kept |
+| --- | --- | --- |
+| Company page | `https://…/company/acme` | The employer's LinkedIn company page, used as the record's key. |
+| Company fields | name, domain, industry, LinkedIn tags, the provider's free-text description of the company, employee-count band, headquarters city and country | What the data provider returned about the employer, kept for a company index the maintainer does not serve to operators. |
+
+A company record carries a vector of the company's own text, computed on the operator's machine like the profile vector. It is sent only under the same conditions as the page it came from (see *Geographic exclusion*), and it names no person: the provider attaches its company record to each person, sometimes to the wrong person, so the store keeps the company apart and never links it back to anyone.
+
+**What is _not_ collected:** no phone number, postal address, personal email or photo; no special-category data. A person's profile record never carries the employer's free-text description — that text exists only in the company record, with no person in it.
 
 Only **professional, business-context (B2B)** contact data is in scope. Consumer contact details and any special-category data are out of scope and are not collected.
 
@@ -55,7 +64,7 @@ The maintainer does **not** scrape any website, buy data, or run searches of its
 
 Where data-protection law applies, the store relies on **legitimate interest** (Art. 6(1)(f) GDPR and equivalents) for **resolution** (serving a known work email) and for **finding prospects** (profile records): **facilitating business-to-business professional communication using professional contact data**, by disclosing existing professional contacts to operators who carry out their own outreach and by identifying professionals who match a business's customer profile. This does not involve profiling for the store's own marketing, automated decision-making with legal or similarly significant effects, or the **sending** of marketing email by the store — operators send from their own infrastructure and are responsible for their own sends and the anti-spam law that governs them.
 
-A legitimate-interest assessment balances that interest against the rights of the people in the store. The safeguards that keep the balance reasonable are: the **geographic exclusion** (people located in the EU/EEA, UK, or Switzerland — or whose location cannot be determined — are never written to the store, so they are never in the searchable set); **data minimisation** (professional fields only — no phone, address or personal contact detail, and the provider's free-text employer description is dropped before it is sent); the **B2B-only, professional-context** scope, with no special-category and no consumer data; and the **objection and suppression** rights below, honoured across the whole store. Operators contributing or resolving data may be controllers or joint controllers and carry their own responsibilities.
+A legitimate-interest assessment balances that interest against the rights of the people in the store. The safeguards that keep the balance reasonable are: the **geographic exclusion** (people located in the EU/EEA, UK, or Switzerland — or whose location cannot be determined — are never written to the store, so they are never in the searchable set); **data minimisation** (professional fields only — no phone, address or personal contact detail, and the provider's free-text employer description never travels with a person — only in a company record that names nobody); the **B2B-only, professional-context** scope, with no special-category and no consumer data; and the **objection and suppression** rights below, honoured across the whole store. Operators contributing or resolving data may be controllers or joint controllers and carry their own responsibilities.
 
 ## Your rights and how to exercise them
 

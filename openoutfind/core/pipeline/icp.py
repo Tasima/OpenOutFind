@@ -34,10 +34,11 @@ from typing import NamedTuple
 
 import jinja2
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from termcolor import colored
 
 from openoutfind.core.conf import PROMPTS_DIR, WALK_CONFIG
+from openoutfind.core.geo import is_eea_located, names_eea_country, normalize_country_code
 from openoutfind.discovery import LEAD_SENIORITIES, Seniority
 
 logger = logging.getLogger(__name__)
@@ -90,6 +91,26 @@ class InitialPopulation(BaseModel):
                                                       "code, lowercase — 'us'.")
     headcount_min: int = 1
     headcount_max: int = 10000
+
+    # The code is what the EEA/UK/CH gate reads (``contacts.service``), and the country
+    # name is what is searched: written separately, they used to disagree silently —
+    # ``"uk"`` or ``"gbr"`` read as outside the EEA. Blank stays blank (the gate already
+    # excludes it); anything else must be a real code and must not contradict the name.
+    @field_validator("country_code")
+    @classmethod
+    def _real_country_code(cls, value: str) -> str:
+        if not value.strip():
+            return ""
+        code = normalize_country_code(value)
+        if code is None:
+            raise ValueError(f"{value!r} is not an ISO-3166-1 alpha-2 country code")
+        return code
+
+    @model_validator(mode="after")
+    def _code_matches_country(self):
+        if names_eea_country(self.country) and not is_eea_located(self.country_code):
+            raise ValueError(f"country_code {self.country_code!r} is not {self.country!r}")
+        return self
 
 
 def as_terms(written: WrittenSearch, country: str):

@@ -119,6 +119,26 @@ class TestWritingThePopulation:
             PopulationAnswer.model_validate({**base, "searches": _searches(14),
                                              "anchors": [{"profile": "a"}] * 3})
 
+    @pytest.mark.parametrize("country,code", [
+        ("United Kingdom", "gbr"),      # not an ISO code
+        ("Germany", "us"),              # a real code that contradicts the country
+        ("United States", "xx"),
+    ])
+    def test_a_country_code_the_gate_cannot_trust_is_not_an_answer(self, country, code):
+        """The code is what the EEA/UK/CH gate reads; a bad one used to ship the page."""
+        from pydantic import ValidationError
+
+        answer = _population_answer().model_dump()
+        with pytest.raises(ValidationError):
+            type(_population_answer()).model_validate(
+                {**answer, "country": country, "country_code": code})
+
+    def test_the_uk_is_read_as_its_iso_code(self):
+        answer = _population_answer().model_dump()
+        parsed = type(_population_answer()).model_validate(
+            {**answer, "country": "United Kingdom", "country_code": "UK"})
+        assert parsed.country_code == "gb"
+
     def test_without_agent_mode_the_llm_writes_the_searches(self, site_config):
         from openoutfind.core.models import Search
         from openoutfind.core.pipeline.icp import InitialPopulation, write_initial_population

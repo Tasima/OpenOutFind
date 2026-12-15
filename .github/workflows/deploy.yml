@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ["v*"]
 
+# Every job reads the repository and nothing more unless it says so below — the test job
+# runs freshly resolved dependencies, and none of them needs a token that can write.
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: eracle/openoutfind
@@ -48,6 +53,7 @@ jobs:
     # every push behind a manual approval, which is the thing this job exists to remove.
     environment: pypi
     permissions:
+      contents: read
       id-token: write # PyPI trusted publishing
     steps:
       - uses: actions/checkout@v4
@@ -73,8 +79,10 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"${version}\"/" pyproject.toml
           echo "value=${version}" >> "$GITHUB_OUTPUT"
 
+      # Pinned, with the build backend (`pyproject.toml`'s `hatchling`): this job holds the
+      # token that can publish, so what runs in it is chosen, not whatever PyPI serves today.
       - name: Build sdist + wheel
-        run: pipx run build
+        run: pipx run build==1.6.1
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

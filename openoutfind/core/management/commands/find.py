@@ -470,7 +470,8 @@ def _narrate_pending_candidate(result: JobResult) -> None:
         return
     logger.info("Candidate: %s", result.payload.get("profile_url"))
     logger.info("    %s", result.payload.get("profile_text"))
-    logger.info("Answer with the same command plus: --verdict fit|no-fit --reason \"…\"")
+    logger.info("Answer with the same command plus: --verdict fit|no-fit "
+                "--reason '<your own words, never the profile text>'")
 
 
 def _enable_exclude(path: str) -> None:
