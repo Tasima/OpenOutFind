@@ -28,13 +28,15 @@ For live runs on free-tier model keys, chain two providers so a spent quota hand
 instead of stopping the run:
 
 ```bash
-export OPENOUTFIND_AI_MODEL=groq:llama-3.3-70b-versatile
+export OPENOUTFIND_AI_MODEL=groq:openai/gpt-oss-120b
 export OPENOUTFIND_LLM_API_KEY="$GROQ_CLOUD_API_KEY"
-export OPENOUTFIND_AI_MODEL_2=google:gemini-2.5-flash
+export OPENOUTFIND_AI_MODEL_2=google:gemini-3.5-flash-lite
 export OPENOUTFIND_LLM_API_KEY_2="$GEMINI_API_KEY"
 ```
 
-Run each model alone first (`outfind find 1`). A fallback only helps against capacity, and a small
+Free-tier model IDs are retired often (both the Groq and Gemini IDs used here before 2026-12
+were); a retired one answers 404 and the run stops as `bad_config`, not as a switch. Run each model
+alone first (`outfind find 1`). A fallback only helps against capacity, and a small
 model that cannot produce the structured answers fails the run whichever slot it is in.
 
 ## Test
