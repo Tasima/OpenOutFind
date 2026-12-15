@@ -78,7 +78,9 @@ logger = logging.getLogger(__name__)
 
 # Errors that end the job rather than being retried. A misconfigured LLM key is not a
 # transient fault: every action would raise it, so retrying is a way of failing slowly.
-# `core/job.py` turns this into one typed line and a non-zero exit.
+# `core/job.py` turns this into one typed line and a non-zero exit. A model at capacity never
+# arrives here: the chain switches past it, and when none is left it is `LLMUnavailable`
+# (`core/llm.py`), so what still reaches this is a refusal of the request itself.
 HALTING_ERRORS = (ModelHTTPError,)
 
 # `(qualified, past-the-gate)` counts as of the last scoring pass, so a pool that has

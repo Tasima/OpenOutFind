@@ -2,8 +2,9 @@
 
 Two public entry points:
 
-- `get_llm_model()` — builds a `pydantic_ai.Model` from `SiteConfig`,
-  routing to the right provider.
+- `get_llm_model()` — builds the model chain from the configured slots
+  (`config.model_slots`), each routed to the right provider and wrapped in one
+  pydantic-ai `FallbackModel`: a provider at capacity hands the call to the next.
 - `run_agent_sync(coro)` — drives a pydantic-ai coroutine to completion
   from sync code, on a dedicated worker thread with a long-lived event
   loop. Used everywhere instead of `Agent.run_sync`.
@@ -27,10 +28,25 @@ slot stays inside this module — the caller thread is never touched.
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 from typing import Awaitable, Callable, TypeVar
 
+from pydantic_ai.exceptions import (
+    FallbackExceptionGroup,
+    ModelConnectionError,
+    ModelOverloadedError,
+    ModelQuotaExceededError,
+    ModelRateLimitError,
+    ModelServerError,
+    ModelTimeoutError,
+    ModelUnavailableError,
+)
 from tenacity import retry, stop_after_attempt, wait_exponential
+
+from openoutfind.core.errors import ErrorType, LLMUnavailable
+
+logger = logging.getLogger(__name__)
 
 _T = TypeVar("_T")
 
@@ -38,6 +54,51 @@ _T = TypeVar("_T")
 # exponential backoff and honors `Retry-After`, so 8 attempts ride through
 # typical 429/529 capacity blips (~1–2 minutes) instead of failing in ~1.5s.
 _MAX_RETRIES = 8
+
+
+# ── The fallback chain ───────────────────────────────────────────────
+
+# Errors that mean "this provider can't serve the request right now". Anything else (a rejected
+# key, a malformed request, an unknown model) is the operator's to fix, and switching would hide it.
+_CAPACITY_ERRORS = (
+    ModelRateLimitError, ModelQuotaExceededError, ModelOverloadedError,
+    ModelUnavailableError, ModelServerError, ModelTimeoutError, ModelConnectionError,
+)
+# A rate limit only reaches us after the SDK's own retries gave up, so it is not a burst any
+# more. Groq reports its daily limit as an ordinary 429, never as a quota error, which is why
+# a rate limit benches too.
+_BENCHING_ERRORS = (ModelQuotaExceededError, ModelRateLimitError)
+
+# Models skipped for the rest of this process, by the name their errors carry. In memory
+# only: the next run tries them again.
+_BENCHED: set[str] = set()
+
+
+def reset_bench() -> None:
+    """Forget every benched model (tests; a process otherwise keeps its bench)."""
+    _BENCHED.clear()
+
+
+def _falls_back(exc: Exception) -> bool:
+    """FallbackModel's `fallback_on`: switch on capacity, bench what will not recover this run."""
+    if not isinstance(exc, _CAPACITY_ERRORS):
+        return False
+    model = getattr(exc, "model_name", None) or "?"
+    if isinstance(exc, _BENCHING_ERRORS):
+        _BENCHED.add(model)
+        logger.info("model %s is at capacity (%s), benched for this run; trying the next one",
+                    model, type(exc).__name__)
+    else:
+        logger.info("model %s failed (%s); trying the next one", model, type(exc).__name__)
+    return True
+
+
+def _describe_failures(group: FallbackExceptionGroup) -> str:
+    """One line naming each model the call tried and what it answered."""
+    return "every model is at capacity — " + "; ".join(
+        f"{getattr(exc, 'model_name', None) or '?'}: {type(exc).__name__}"
+        for exc in group.exceptions
+    )
 
 
 # ── Async runner ─────────────────────────────────────────────────────
@@ -83,8 +144,20 @@ def _get_runner() -> _AgentRunner:
 
 
 def run_agent_sync(coro: Awaitable[_T]) -> _T:
-    """Drive *coro* on the dedicated LLM runner thread + loop."""
-    return _get_runner().run(coro)
+    """Drive *coro* on the dedicated LLM runner thread + loop.
+
+    Every model call passes through here, so this is where a chain that ran out of models
+    becomes `llm_unavailable`, and where the model that answered is logged — the only
+    trace of which model judged a verdict.
+    """
+    try:
+        result = _get_runner().run(coro)
+    except FallbackExceptionGroup as group:
+        raise LLMUnavailable(_describe_failures(group)) from group
+    response = getattr(result, "response", None)
+    if response is not None:
+        logger.debug("answered by %s", response.model_name)
+    return result
 
 
 # ── Per-provider builders ────────────────────────────────────────────
@@ -124,9 +197,13 @@ def _build_anthropic(model, api_key, api_base):
 
 
 def _build_google(model, api_key, api_base):
+    from google.genai.types import HttpRetryOptions
     from pydantic_ai.models.google import GoogleModel
     from pydantic_ai.providers.google import GoogleProvider
-    return GoogleModel(model, provider=GoogleProvider(api_key=api_key))
+    # google-genai retries nothing unless asked. Without this a Gemini per-minute 429 would
+    # bench the model on the first burst instead of riding it out like the other SDKs.
+    retries = HttpRetryOptions(attempts=_MAX_RETRIES + 1, max_delay=60)
+    return GoogleModel(model, provider=GoogleProvider(api_key=api_key, retry_options=retries))
 
 
 def _build_groq(model, api_key, api_base):
@@ -152,11 +229,11 @@ def _build_cohere(model, api_key, api_base):
 def _build_openai_compatible(model, api_key, api_base):
     if not api_base:
         raise ValueError("LLM_API_BASE is required for the openai_compatible provider.")
+    from openai import AsyncOpenAI
     from pydantic_ai.models.openai import OpenAIChatModel
     from pydantic_ai.providers.openai import OpenAIProvider
-    return OpenAIChatModel(model, provider=OpenAIProvider(
-        base_url=api_base, api_key=api_key,
-    ))
+    client = AsyncOpenAI(base_url=api_base, api_key=api_key, max_retries=_MAX_RETRIES)
+    return OpenAIChatModel(model, provider=OpenAIProvider(openai_client=client))
 
 
 _PROVIDER_BUILDERS: dict[str, Callable] = {
@@ -216,8 +293,7 @@ def _validated_site_config():
 def build_llm_model(ai_model: str, api_key: str, api_base: str = ""):
     """Build a pydantic-ai `Model` from explicit credentials.
 
-    Shared by `get_llm_model` (saved `SiteConfig`) and `verify_llm_credentials`
-    (candidate values, before they are persisted).
+    One slot of the chain; `build_llm_chain` calls it for each.
     """
     provider, model = split_model_id(ai_model)
     builder = _PROVIDER_BUILDERS.get(provider)
@@ -229,22 +305,49 @@ def build_llm_model(ai_model: str, api_key: str, api_base: str = ""):
     return builder(model, api_key, api_base)
 
 
+def build_llm_chain(slots):
+    """Wrap every slot not benched this run in one `FallbackModel`, in slot order.
+
+    Always a chain, even of one model, so a model at capacity fails one way
+    (`llm_unavailable`) whether or not a fallback is configured. A slot is skipped once
+    its model is benched (`_falls_back`); callers build a fresh `Agent` per call, so the
+    next call no longer tries it.
+    """
+    from pydantic_ai.models.fallback import FallbackModel
+
+    models = [build_llm_model(slot.ai_model, slot.api_key, slot.api_base) for slot in slots]
+    ready = [model for model in models if model.model_name not in _BENCHED]
+    if not ready:
+        raise LLMUnavailable(
+            "every model is benched for this run after running out of capacity ("
+            + ", ".join(slot.ai_model for slot in slots)
+            + ") — wait, or add a fallback model (OPENOUTFIND_AI_MODEL_n)"
+        )
+    return FallbackModel(*ready, fallback_on=_falls_back)
+
+
 def get_llm_model():
-    """Return a configured pydantic-ai `Model` for the current `SiteConfig`."""
-    cfg = _validated_site_config()
-    return build_llm_model(cfg.ai_model, cfg.llm_api_key, cfg.llm_api_base)
+    """Return the configured model chain for this run (`config.model_slots`)."""
+    from openoutfind.core.config import model_slots
+
+    return build_llm_chain(model_slots(_validated_site_config()))
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(max=10), reraise=True)
-def _ping_model(ai_model: str, api_key: str, api_base: str) -> None:
-    """Send one trivial request to prove the credentials work (or raise)."""
+def _ping_model(slots) -> None:
+    """Send one trivial request through the chain to prove it answers (or raise)."""
     from pydantic_ai import Agent
 
-    run_agent_sync(Agent(build_llm_model(ai_model, api_key, api_base)).run("ping"))
+    run_agent_sync(Agent(build_llm_chain(slots)).run("ping"))
 
 
-def verify_llm_credentials(ai_model: str, api_key: str, api_base: str = "") -> str | None:
-    """Live ping for onboarding: return ``None`` if the model answers, else the error.
+def verify_llm_credentials(slots) -> tuple[str, str] | None:
+    """Live ping: ``None`` if a model in the chain answers, else ``(error type, message)``.
+
+    A chain whose every model is at capacity is ``llm_unavailable``, never a key problem:
+    a spent free quota used to read as ``bad_config``, sending the operator after a key
+    that was fine. The ping benches the spent models on its way, so the run starts on
+    the first one that answered.
 
     Only the provider's own refusals and an unusable model id are answers. Anything
     else — an incompatible library, a broken install — propagates as the bug it is,
@@ -256,7 +359,9 @@ def verify_llm_credentials(ai_model: str, api_key: str, api_base: str = "") -> s
     from pydantic_ai.exceptions import ModelAPIError, UserError
 
     try:
-        _ping_model(ai_model, api_key, api_base)
+        _ping_model(slots)
         return None
+    except LLMUnavailable as exc:
+        return ErrorType.LLM_UNAVAILABLE, exc.message
     except (ModelAPIError, UserError, ValueError) as exc:
-        return str(exc)
+        return ErrorType.BAD_CONFIG, str(exc)

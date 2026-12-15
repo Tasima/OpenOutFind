@@ -125,12 +125,34 @@ class TestAGivenRunIsReady:
 
     def test_a_refused_key_is_a_typed_error_naming_the_model(self, ready):
         with patch("openoutfind.core.llm.verify_llm_credentials",
-                   return_value="401 invalid x-api-key"):
+                   return_value=(ErrorType.BAD_CONFIG, "401 invalid x-api-key")):
             with pytest.raises(OpenOutFindError) as raised:
                 readiness.check_ready()
 
         assert raised.value.error_type == ErrorType.BAD_CONFIG
         assert "anthropic:claude-sonnet-4-5" in str(raised.value)
+
+    def test_a_model_at_capacity_is_not_reported_as_a_bad_key(self, ready):
+        """A spent free quota used to read as `bad_config: … refused these credentials`,
+        sending the operator after a key that was fine."""
+        with patch("openoutfind.core.llm.verify_llm_credentials",
+                   return_value=(ErrorType.LLM_UNAVAILABLE, "every model is at capacity")):
+            with pytest.raises(OpenOutFindError) as raised:
+                readiness.check_ready()
+
+        assert raised.value.error_type == ErrorType.LLM_UNAVAILABLE
+        assert "credentials" not in str(raised.value)
+
+    def test_the_whole_chain_is_pinged(self, ready, monkeypatch):
+        monkeypatch.setenv("OPENOUTFIND_AI_MODEL_2", "google:gemini-flash")
+        monkeypatch.setenv("OPENOUTFIND_LLM_API_KEY_2", "g-test")
+
+        with patch("openoutfind.core.llm.verify_llm_credentials",
+                   return_value=None) as verify:
+            readiness.check_ready()
+
+        (slots,), _ = verify.call_args
+        assert [slot.ai_model for slot in slots] == [READY["ai_model"], "google:gemini-flash"]
 
 
 @pytest.mark.django_db
@@ -157,6 +179,11 @@ class TestItNamesEverythingMissingAtOnce:
 
         assert readiness.missing_variables() == {
             "bettercontact": ["OPENOUTFIND_BETTERCONTACT_API_KEY"]}
+
+    def test_a_fallback_model_without_its_key_is_missing(self, ready, monkeypatch):
+        monkeypatch.setenv("OPENOUTFIND_AI_MODEL_2", "google:gemini-flash")
+
+        assert readiness.missing_variables() == {"llm": ["OPENOUTFIND_LLM_API_KEY_2"]}
 
     def test_agent_qualify_never_needs_an_llm_key(self, ready, monkeypatch):
         """The point of --agent-qualify is a calling agent answering instead of a second,

@@ -112,6 +112,7 @@ def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
                   started: float, should_stop=None) -> JobResult:
     """The loop itself. Every exit is a ``JobResult``; none of them raises."""
     from openoutfind.core.cycle import HALTING_ERRORS, run_one_action
+    from openoutfind.core.errors import LLMUnavailable
     from openoutfind.core.pipeline.qualify import QualifyPending
     from openoutfind.enrichment.provider import ProviderUnavailable
 
@@ -135,6 +136,12 @@ def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
             result.stopped_because = exc.error_type
             result.detail = str(exc)
             result.payload = exc.payload
+            return result
+        except LLMUnavailable as exc:
+            # Every model in the chain is at capacity. Not a key problem, and not one a
+            # retry inside this run will fix: the benched models stay benched.
+            result.stopped_because = exc.error_type
+            result.detail = f"{result.produced} of {goal} — {exc.message}"
             return result
         except HALTING_ERRORS as exc:
             # A bad LLM key is not a transient fault: every action would raise it. The

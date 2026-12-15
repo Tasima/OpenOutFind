@@ -21,7 +21,23 @@ To pull from upstream later, add it as a remote:
 `git remote add upstream https://github.com/eracle/OpenOutFind.git`.
 
 Configuration is the environment (`OPENOUTFIND_*`, see [docs/configuration.md](docs/configuration.md)).
-Nothing is prompted for, and nothing needs to be set to run the tests.
+Nothing is prompted for, and nothing needs to be set to run the tests. The tool does not load a
+`.env` file: export the variables yourself, under their `OPENOUTFIND_*` names.
+
+For live runs on free-tier model keys, chain two providers so a spent quota hands the calls on
+instead of stopping the run:
+
+```bash
+export OPENOUTFIND_AI_MODEL=groq:openai/gpt-oss-120b
+export OPENOUTFIND_LLM_API_KEY="$GROQ_CLOUD_API_KEY"
+export OPENOUTFIND_AI_MODEL_2=google:gemini-3.5-flash-lite
+export OPENOUTFIND_LLM_API_KEY_2="$GEMINI_API_KEY"
+```
+
+Free-tier model IDs are retired often (both the Groq and Gemini IDs used here before 2026-12
+were); a retired one answers 404 and the run stops as `bad_config`, not as a switch. Run each model
+alone first (`outfind find 1`). A fallback only helps against capacity, and a small
+model that cannot produce the structured answers fails the run whichever slot it is in.
 
 ## Test
 

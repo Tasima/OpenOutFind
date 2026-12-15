@@ -44,7 +44,7 @@ these — which is also why nothing ever has to be re-entered in a container or 
 | Group | Environment variables |
 |------|----------------------|
 | campaign | `OPENOUTFIND_PRODUCT_DOCS`, `OPENOUTFIND_CAMPAIGN_TARGET`; optional `OPENOUTFIND_MAX_PER_COMPANY` — at most N fits from one company; optional `OPENOUTFIND_BUYER` — `company` (a person inside a company that buys) or `person` (someone running their own practice, where person and business are one); blank lets the brief's writer read it off the two texts, and the run stops with `buyer_unclear` when they do not say |
-| llm | `OPENOUTFIND_AI_MODEL`, `OPENOUTFIND_LLM_API_KEY` |
+| llm | `OPENOUTFIND_AI_MODEL`, `OPENOUTFIND_LLM_API_KEY`; optional fallbacks `OPENOUTFIND_AI_MODEL_2` with `OPENOUTFIND_LLM_API_KEY_2` (and `OPENOUTFIND_LLM_API_BASE_2`), then `_3`… — when a model is rate-limited, out of quota or down, the call moves to the next, and a rejected key still stops the run |
 | bettercontact | `OPENOUTFIND_BETTERCONTACT_API_KEY` |
 | finder | optional: `OPENOUTFIND_EMAIL_FINDER` — `bettercontact` (default) or `apollo`, the one finder that buys addresses; `OPENOUTFIND_APOLLO_API_KEY` for Apollo. Search stays on BetterContact either way |
 | account | optional: `OPENOUTFIND_OPERATOR_EMAIL` — the install's contacts-store identity; `OPENOUTFIND_OPERATOR_COUNTRY` — an ISO-3166-1 alpha-2 code (`us`, `gb`); an EEA/UK/CH country stops contributing to the contacts store, and a value that is not a code is `bad_config` |
@@ -387,6 +387,7 @@ is a stable string worth branching on:
 | `keyword_guess_pending` | `--agent-qualify` before a composed round: the market or keywords the walk could search on have no guess yet. | Guess the market (if `market` is `null`) and each keyword's people and fits, counted over everyone on LinkedIn in the country as `counts_mean` says, from the error's payload in its `schema`, then re-run with `--keyword-guesses '<json>'`. |
 | `buyer_unclear` | `OPENOUTFIND_BUYER` is unset and the product and target texts do not say whether the buyer is a person inside a company or a person running their own practice. Nothing was searched. | Ask the person you work for, then set `OPENOUTFIND_BUYER=company` or `person` and run again. |
 | `unanchored` | The ideal profiles could not be written (the model failed or wrote none), and the walk does not start without them. Nothing was fired. | Transient on the model path; run again. |
+| `llm_unavailable` | Every configured model is at capacity — rate-limited past its retries, out of quota, or down. Not a key problem. The rows are on stdout; the message names each model. | Run again later (the next run tries every model again), or add a fallback model (`OPENOUTFIND_AI_MODEL_2` with `OPENOUTFIND_LLM_API_KEY_2`). |
 
 Treat a non-zero exit as *partial success with a stated reason*, not as "nothing happened" — the
 rows are already on stdout. And never report a failed run to the user as "no leads matched": a

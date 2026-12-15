@@ -86,6 +86,12 @@ class ErrorType:
     """The walk would start without the synthetic ideal profiles: ``AI_MODEL`` failed or
     wrote none. Each round covers them, so nothing is fired; run again."""
 
+    LLM_UNAVAILABLE = "llm_unavailable"
+    """Every configured model is at capacity — rate-limited past its retries, out of quota,
+    overloaded or unreachable. Not a key problem (that is ``bad_config``): wait, or add a
+    fallback model (``OPENOUTFIND_AI_MODEL_2`` with ``OPENOUTFIND_LLM_API_KEY_2``). The
+    message names each model and what it answered. The rows already produced stand."""
+
 
 def format_error(error_type: str, message: str) -> str:
     """The one error line every verb writes: ``error: <type>: <message>``."""
@@ -110,3 +116,10 @@ class OpenOutFindError(Exception):
         self.message = message
         self.payload = payload or {}
         super().__init__(format_error(error_type, message))
+
+
+class LLMUnavailable(OpenOutFindError):
+    """No model in the chain could take the call (``core/llm.py``)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(ErrorType.LLM_UNAVAILABLE, message)

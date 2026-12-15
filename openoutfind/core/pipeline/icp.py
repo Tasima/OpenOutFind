@@ -38,6 +38,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from termcolor import colored
 
 from openoutfind.core.conf import PROMPTS_DIR, WALK_CONFIG
+from openoutfind.core.errors import LLMUnavailable
 from openoutfind.core.geo import is_eea_located, names_eea_country, normalize_country_code
 from openoutfind.discovery import LEAD_SENIORITIES, Seniority
 
@@ -273,6 +274,10 @@ def generate_anchors(site_config, count: int = ANCHOR_COUNT, existing=()) -> lis
         agent = Agent(get_llm_model(), output_type=_AnchorProfiles,
                       model_settings={"timeout": 60})
         result = run_agent_sync(agent.run(prompt)).output
+    except LLMUnavailable:
+        # Every model at capacity is the run's answer (`llm_unavailable`), not a failure
+        # of this one prompt to read as `unanchored`.
+        raise
     except Exception:
         logger.exception("anchor generation failed — install stays unanchored")
         return []
