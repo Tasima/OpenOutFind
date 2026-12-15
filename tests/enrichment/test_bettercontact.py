@@ -308,7 +308,7 @@ class TestSignupUrl:
         offenders = [
             path.relative_to(root)
             for path in (*package.rglob("*.py"), *prose)
-            for line in path.read_text().splitlines()
+            for line in path.read_text(encoding="utf-8").splitlines()
             # `://bettercontact.rocks` is the signup host as a URL — it does not match
             # the API host (`app.bettercontact.rocks`) or a prose mention of the name.
             if "://bettercontact.rocks" in line and "fpr=openoutreach" not in line
