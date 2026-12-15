@@ -192,8 +192,20 @@ def test_hub_balance_is_its_own_key_not_folded_into_credits(site_config, configu
     with balance(value=40), hub(balance=3, known=True):
         document = status_module.build_status()
 
-    assert document["hub"] == {"balance": 3, "known": True}
+    assert document["hub"] == {"balance": 3, "known": True,
+                               "url": "https://hub.openoutreach.app"}
     assert document["credits"]["balance"] == 40  # unaffected — a different service
+
+
+@pytest.mark.django_db
+def test_the_hub_key_names_the_configured_hub(site_config, configured, has_key, balance, hub,
+                                              configure):
+    configure(hub_url="https://hub.example.org/")
+
+    with balance(value=40), hub(balance=1, known=True):
+        document = status_module.build_status()
+
+    assert document["hub"]["url"] == "https://hub.example.org"
 
 
 # ── rendering ────────────────────────────────────────────────────
@@ -291,10 +303,10 @@ def test_human_summary_reports_the_balance_and_the_next_action(site_config, conf
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("hub_balance,known,line", [
-    (2, True, "Hub store: 2 free read(s)"),
-    (0, True, "Hub store: no balance — contribute an address to earn a read."),
+    (2, True, "Hub store (https://hub.openoutreach.app): 2 free read(s)"),
+    (0, True, "Hub store (https://hub.openoutreach.app): no balance — contribute an address to earn a read."),
     # Unknown (no token, or an outage) is never rendered as a balance of zero.
-    (None, False, "Hub store: no balance on record"),
+    (None, False, "Hub store (https://hub.openoutreach.app): no balance on record"),
 ])
 def test_human_summary_keeps_the_hub_balance_apart_from_bettercontact_credits(
     site_config, configured, has_key, balance, hub, hub_balance, known, line

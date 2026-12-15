@@ -16,18 +16,25 @@ lead's own ``country_code`` (persisted at discovery), so there is no extra scrap
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 
 import requests
 
-from openoutfind.core.config import SiteConfig
+from openoutfind.core.config import SiteConfig, variable_for
+from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.operator import get_active_user
 from openoutfind.core.geo import is_eea_located, names_eea_country
 from openoutfind.core import version
 
 logger = logging.getLogger(__name__)
 
-HUB_URL = "https://hub.openoutreach.app"
+# Upstream's hub, run by upstream's maintainer, used when `OPENOUTFIND_HUB_URL` is blank.
+DEFAULT_HUB_URL = "https://hub.openoutreach.app"
 _TIMEOUT_S = 30
+
+# Plain http is allowed only to this machine: the bearer token and the operator's email
+# ride every hub call, and http to any other host would hand both to the network.
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 # The token this process is using, when it was not given one. It is not written down:
 # `register` is idempotent on the hub side (the same operator email returns the same
@@ -385,8 +392,32 @@ def _send(path: str, body: dict, lead=None,
     return payload
 
 
+def hub_url(config: SiteConfig | None = None) -> str:
+    """The hub this run talks to: `OPENOUTFIND_HUB_URL`, or upstream's when blank.
+
+    A set value must be an https URL (a path prefix is kept, a trailing ``/`` dropped),
+    or http to this machine; anything else is ``bad_config`` rather than a quiet fallback
+    to the default, since the value decides where every shared page goes.
+    """
+    config = config or SiteConfig.load()
+    value = config.hub_url
+    if not value:
+        return DEFAULT_HUB_URL
+
+    parts = urlsplit(value)
+    secure = parts.scheme == "https" and parts.hostname
+    local = parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS
+    if not (secure or local) or parts.query or parts.fragment:
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{variable_for('hub_url')}={value!r} — set an https URL (http only for "
+            "localhost), with no query, or leave it unset for the default hub.",
+        )
+    return value.rstrip("/")
+
+
 def _endpoint(path: str) -> str:
-    return f"{HUB_URL}/api/v2/{path}/"
+    return f"{hub_url()}/api/v2/{path}/"
 
 
 def _auth(token: str) -> dict:

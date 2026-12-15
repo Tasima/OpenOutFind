@@ -117,6 +117,9 @@ class SiteConfig:
     # the hub; blank means the run registers for one itself and keeps it for the length of
     # the process.
     contacts_api_token: str = ""
+    # Where that store is. Blank means upstream's hub (`contacts.service.DEFAULT_HUB_URL`);
+    # a value must be an https URL, or http on this machine (`contacts.service.hub_url`).
+    hub_url: str = ""
 
     @classmethod
     def load(cls) -> "SiteConfig":

@@ -114,6 +114,24 @@ class TestAGivenRunIsReady:
         assert exc.value.error_type == ErrorType.BAD_CONFIG
         assert "OPENOUTFIND_OPERATOR_COUNTRY" in str(exc.value)
 
+    @pytest.mark.parametrize("url", ["http://hub.example.org", "hub.example.org",
+                                     "https://hub.example.org?x=1"])
+    def test_a_hub_url_that_is_not_https_is_bad_config(self, ready, configure, url):
+        """It is where every shared page and the bearer token go, so a value that would
+        send them in the clear, or nowhere sensible, stops the run."""
+        configure(**{**READY, "hub_url": url})
+
+        with pytest.raises(OpenOutFindError) as exc:
+            readiness.check_ready()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+        assert "OPENOUTFIND_HUB_URL" in str(exc.value)
+
+    def test_a_https_hub_url_is_accepted(self, ready, configure):
+        configure(**{**READY, "hub_url": "https://hub.example.org"})
+
+        readiness.check_ready()
+
     def test_the_uk_is_accepted_as_an_operator_country(self, ready, configure):
         configure(**{**READY, "operator_country_code": "UK"})
 
