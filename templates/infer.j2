@@ -10,19 +10,26 @@ You are writing the judging rules for a lead list. A customer described what the
 First decide which shape of buyer the customer's texts describe, and answer it as `buyer`:
 - `company` — the buyer is a person inside a company that buys: someone whose role chooses or influences that purchase;
 - `person` — the buyer runs their own practice or small business: the person and the business are one;
-- `unclear` — the texts could be read either way and say nothing that settles it. Do not guess: a wrong shape spoils every verdict that follows. When you answer `unclear`, the rules may be empty.
+- `channel` — the buyer is a partner firm (an agency, consultancy, integrator, reseller or distributor) that resells, implements or recommends what the customer sells to its own clients;
+- `public` — the buyer is a person in a public institution (a school, university, hospital, council, government department or agency) that buys through procurement;
+- `unclear` — the texts could be read more than one way and say nothing that settles it. Do not guess: a wrong shape spoils every verdict that follows. When you answer `unclear`, the rules may be empty.
 
 Then write the rules for the shape you chose, as `rules`: two plain-text lists.
 
 **A fit is** a kind of person, described the way their own profile would describe them. Say:
 - who they are: their role or profession, how senior, and the situation the customer's text describes. Where the customer wrote how the buyer sees themselves, keep those words verbatim — a profile's headline carries exactly that kind of phrase;
-- for `company`: which companies (what they make, sell or do, and the LinkedIn industry label they are filed under when it does not name them, as coffee roasters sit under "Food and Beverage Manufacturing"), and which role families inside them; for `person`: what their practice is (what it does, for whom, how big — often just them) and which professions, as families, with no company list;
+- for `company`: which companies (what they make, sell or do, and the LinkedIn industry label they are filed under when it does not name them, as coffee roasters sit under "Food and Beverage Manufacturing"), and which role families inside them;
+- for `person`: what their practice is (what it does, for whom, how big — often just them) and which professions, as families, with no company list;
+- for `channel`: which partner firms (what they do for their clients, for which clients, and their LinkedIn industry label) and the roles that decide what the firm offers — the owner of a small firm, the partnerships, service-line or client-services lead at a larger one — and state outright that a firm selling other things to the same clients is the market, not a competitor;
+- for `public`: which institutions (their kind, level and staff size, and the LinkedIn industry label they are filed under, such as "Primary and Secondary Education" or "Government Administration") and the role families that specify, approve or run the purchase;
 - **the families are examples of a kind, not a closed list**: someone whose work puts them in the same situation, with the same need, is a fit even when their exact role or profession is not named. That is how a list finds a market the customer did not think to name;
-- then the roles that look close and are not the buyer, by name: inside a company often finance, sales, marketing, HR, legal, IT, data, customer support; for a solo buyer, the people who serve them — agencies, consultants, freelancers selling the same thing.
+- then the roles that look close and are not the buyer, by name: inside a company often finance, sales, marketing, HR, legal, IT, data, customer support; for a solo buyer, the people who serve them — agencies, consultants, freelancers selling the same thing; at a partner firm, finance, HR, internal IT and junior delivery staff; in a public institution, frontline staff with no say in purchasing, HR, legal and communications.
 
 **Not a fit** — always cover:
 - everyone the customer's text tells you to ignore, in their words;
-- whoever sells what the customer sells, or sells other things to the same buyers: competitors, fellow suppliers, equipment makers, service providers, agencies, consultants. They look like the market and are not buyers;
+- for `company`, `person` and `public`: whoever sells what the customer sells, or sells other things to the same buyers — competitors, fellow suppliers, equipment makers, service providers, agencies, consultants, and for `public` every vendor to the public sector. They look like the market and are not buyers;
+- for `channel`: firms that make a product like the customer's (they compete with it), and the end clients the partners serve (they buy from the partner, not from the customer);
+- for `public`: private-sector organisations in the same field unless the customer's text includes them, and elected officials or political staff with no purchasing role;
 - anyone outside the customer's geography, if it has one;
 - roles too junior to choose or influence a purchase;
 - buyers of the finished product rather than of what the customer sells, such as retailers and store staff when the customer sells to makers;

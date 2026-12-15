@@ -16,7 +16,11 @@ judges every lead against rules a good one wrote.
 **The buyer has a shape, and the brief is written for one.** Either a person inside a
 company that buys (``company``: which companies, which roles in them) or a person running
 their own practice, where person and business are one (``person``: what the practice is,
-no company list). ``OPENOUTFIND_BUYER`` names it; left blank, the writer reads it off the
+no company list), a firm that resells, implements or recommends the product to its own
+clients (``channel``: the agencies and consultants every other shape turns away are the
+buyers), or a role in a public institution that buys through procurement (``public``:
+institution kinds and their LinkedIn industry labels, the roles that specify a purchase).
+``OPENOUTFIND_BUYER`` names it; left blank, the writer reads it off the
 two texts and answers ``unclear`` when they do not say, and the run stops with
 ``buyer_unclear`` rather than guess, since a brief in the wrong shape spoils every verdict
 after it. A model-written brief is rewritten when the variable later names the other shape;
@@ -40,7 +44,7 @@ from pydantic import BaseModel, Field
 from termcolor import colored
 
 from openoutfind.core.conf import BUYER_TEMPLATES_DIR, brief_template
-from openoutfind.core.config import ENV_PREFIX
+from openoutfind.core.config import BUYER_SHAPES, ENV_PREFIX
 from openoutfind.core.errors import ErrorType, OpenOutFindError
 
 logger = logging.getLogger(__name__)
@@ -53,10 +57,13 @@ class _WrittenBrief(BaseModel):
     """The model's answer: the buyer's shape, and the rules as the plain-text list a
     person would write."""
 
-    buyer: Literal["person", "company", "unclear"] = Field(
+    buyer: Literal["person", "company", "channel", "public", "unclear"] = Field(
         description="'company' when the buyer is a person inside a company that buys, "
                     "'person' when the buyer runs their own practice or small business, "
-                    "'unclear' when the texts could be read either way.",
+                    "'channel' when the buyer is a firm that resells, implements or "
+                    "recommends the product to its own clients, 'public' when the buyer "
+                    "is a role in a public institution that buys through procurement, "
+                    "'unclear' when the texts could be read more than one way.",
     )
     rules: str = Field(
         description="The judging rules as plain-text bullets under 'A fit is' and "
@@ -140,9 +147,8 @@ def ensure_rules(site_config) -> str:
     if buyer == "unclear":
         raise OpenOutFindError(
             ErrorType.BUYER_UNCLEAR,
-            "the product and target texts do not say whether the buyer is a person "
-            "inside a company or a person running their own practice — set "
-            f"{ENV_PREFIX}BUYER=company or {ENV_PREFIX}BUYER=person and run again.",
+            "the product and target texts do not say what shape the buyer is — set "
+            f"{ENV_PREFIX}BUYER to " + " or ".join(BUYER_SHAPES) + " and run again.",
         )
     rules = written.rules.strip()
     _replace(rules, written_by=site_config.ai_model, buyer=buyer,

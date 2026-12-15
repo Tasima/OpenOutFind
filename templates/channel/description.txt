@@ -1,0 +1,78 @@
+Customer description — CHANNEL-shaped buyer (OPENOUTFIND_BUYER=channel)
+
+Use this when you sell through partners: agencies, consultancies, integrators, resellers
+or distributors that resell, implement or recommend your product to their own clients.
+The partner is the buyer here, so the firms every other shape treats as competition are
+exactly who you are looking for.
+
+The first part goes in OPENOUTFIND_PRODUCT_DOCS ("What do you sell?"), the rest in
+OPENOUTFIND_CAMPAIGN_TARGET ("Who buys it?").
+
+── What do you sell? ──
+
+I sell: [what you offer, in one sentence — and how a partner sells it on: resale margin, referral fee, white-label, a service they deliver with it]
+
+── Who buys it? ──
+
+Who resells or recommends it: [the kind of firm, in the words its own page would use, and the role in it that decides to take a product on: owner, partnerships lead, head of delivery, client services]
+
+Whose clients they serve: [the end clients the partner already works for — the people your product ends up with]
+
+What they gain: [why a partner adds you: margin, a new service line, keeping a client, less work for their team]
+
+What they're struggling with: [the concrete problem the partner wakes up thinking about, in their business]
+
+What they've probably tried: [other vendors, building it themselves, sending clients elsewhere — what didn't work]
+
+What they'd recognize in themselves: [a phrase from their headline, or a frustration they'd say about their own clients]
+
+Where they are: [one country; a state or region if relevant]
+
+Signals to ignore: [the end clients themselves; firms that build a rival product rather than resell one; freelancers who never resell; roles at the partner that don't choose what it offers — finance, HR, internal IT, ...]
+
+
+── Why this format works ──
+
+- Partner, then person. Name the kind of firm and the role in it that decides what the
+  firm offers its clients. A right person at a firm that builds its own rival product is
+  a competitor, not a partner.
+- Whose clients they serve is what makes a partner yours. Two web agencies look the same;
+  the one whose clients are your end users is the fit.
+- What they gain is the partner's own reason to buy. Without it the brief reads every
+  agency as a fit.
+- Signals to ignore carries the end clients. They share every keyword with the partners
+  and buy from them, not from you.
+- One country. A run searches one market country.
+
+
+── Worked example ──
+
+── What do you sell? ──
+
+I sell: a white-label booking-site builder that a web agency sets up for its small clients in an afternoon, billed to the agency at a wholesale rate it marks up.
+
+── Who buys it? ──
+
+Who resells or recommends it: small web design and digital marketing agencies, 2 to 30 people — the founder or owner, and at larger agencies the head of client services or delivery.
+
+Whose clients they serve: solo practitioners and small local businesses — therapists, coaches, salons, clinics — who need a site that takes bookings.
+
+What they gain: a fixed-price product to sell instead of a custom build that eats a week of a designer's time and earns little.
+
+What they're struggling with: small clients want a booking site cheaply and quickly, and custom WordPress builds for them lose money.
+
+What they've probably tried: reselling Squarespace or Wix and doing the setup themselves, plugin stacks on WordPress that break on every update, turning small clients away.
+
+What they'd recognize in themselves: "We love our small clients, we just can't make the numbers work on them."
+
+Where they are: Italy.
+
+Signals to ignore: the practitioners and small businesses themselves (they are the agencies' clients), website-builder companies (they compete), large digital agencies that only take enterprise work, freelance designers who build everything by hand and never resell, and finance, HR and recruiting roles at agencies.
+
+
+── Common mistakes ──
+
+- Describing the end client instead of the partner.
+- Leaving out what the partner gains — every agency then looks like a fit.
+- Not naming the firms that build a rival product, which share the partners' keywords.
+- "Anywhere" for location.
