@@ -95,6 +95,12 @@ class TestAGivenRunIsReady:
         assert exc.value.error_type == ErrorType.BAD_CONFIG
         assert "OPENOUTFIND_BUYER" in exc.value.message
 
+    @pytest.mark.parametrize("buyer", ["person", "company", "channel", "public"])
+    def test_every_buyer_shape_is_accepted(self, ready, configure, buyer):
+        configure(**READY, buyer=buyer)
+
+        readiness.check_ready()
+
     @pytest.mark.parametrize("country", ["Germany", "DEU", "xx"])
     def test_an_operator_country_that_is_not_a_code_stops_the_run(self, ready, configure,
                                                                    country):

@@ -55,10 +55,13 @@ REQUIRED_ICP_FIELDS = ("product_docs", "campaign_target")
 REQUIRED_DISCOVERY_FIELDS = ("bettercontact_api_key",)
 
 # Who the buyer is, as `OPENOUTFIND_BUYER` names it: a person inside a company that buys
-# (`company`), or a person who runs their own practice, where person and business are one
-# (`person`). Blank means the brief's writer reads it off the two texts and stops the run
-# with `buyer_unclear` when they do not say (`core/pipeline/brief.py`).
-BUYER_SHAPES = ("person", "company")
+# (`company`), a person who runs their own practice, where person and business are one
+# (`person`), a firm that resells, implements or recommends the product to its own clients
+# (`channel`: agencies and consultants are the buyers here, not the competition), or a role
+# in a public institution that buys through procurement (`public`). Blank means the
+# brief's writer reads it off the two texts and stops the run with `buyer_unclear` when
+# they do not say (`core/pipeline/brief.py`). Each shape is a folder, `templates/<shape>/`.
+BUYER_SHAPES = ("person", "company", "channel", "public")
 
 
 @dataclass(frozen=True)
@@ -102,7 +105,7 @@ class SiteConfig:
     # prompt in the tool is written from.
     product_docs: str = ""
     campaign_target: str = ""
-    # Optional: `person` or `company`, the shape of the buyer the brief is written for
+    # Optional: one of `BUYER_SHAPES`, the shape of the buyer the brief is written for
     # (`BUYER_SHAPES`). Blank lets the brief's writer infer it from the two texts above.
     buyer: str = ""
 

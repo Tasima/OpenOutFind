@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from openoutfind.core import agent_qualify
+from openoutfind.core.config import BUYER_SHAPES
 from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.pipeline import brief as brief_module
 from openoutfind.core.pipeline.brief import _WrittenBrief
@@ -94,6 +95,7 @@ class TestTheBuyerShape:
 
         assert stopped.value.error_type == ErrorType.BUYER_UNCLEAR
         assert "OPENOUTFIND_BUYER" in str(stopped.value)
+        assert all(shape in stopped.value.message for shape in BUYER_SHAPES)
         assert brief_module.stored() is None
 
     def test_the_writer_s_reading_is_stored_with_the_brief(self, described):
@@ -186,12 +188,39 @@ class TestPrompts:
         assert "`unclear`" not in self._brief("company")
         assert "`unclear`" not in self._brief("person")
 
-    @pytest.mark.parametrize("buyer", ["", "person", "company"])
+    @pytest.mark.parametrize("buyer", ["", *BUYER_SHAPES])
     def test_every_brief_prompt_keeps_the_fit_list_open(self, buyer):
         prompt = self._brief(buyer)
 
         assert "not a closed list" in prompt
         assert "ovens" in prompt and "bakeries" in prompt
+
+    def test_only_the_channel_brief_takes_agencies_and_consultants_as_buyers(self):
+        def not_a_fit(buyer):
+            return self._brief(buyer).split("**Not a fit**")[1]
+
+        assert "agencies, consultants" in not_a_fit("company")
+        assert "agencies" not in not_a_fit("channel")
+        assert "consultan" not in not_a_fit("channel")
+        assert "the market here, not a competitor" in self._brief("channel")
+
+    def test_the_public_brief_names_institutions_and_procurement(self):
+        prompt = self._brief("public")
+
+        assert "public institution" in prompt
+        assert "procurement" in prompt
+        assert "Government Administration" in prompt
+        assert "vendors, suppliers, contractors and consultancies" in prompt
+
+    def test_the_inferring_prompt_offers_every_shape_and_unclear(self):
+        prompt = self._brief("")
+
+        for shape in (*BUYER_SHAPES, "unclear"):
+            assert f"`{shape}`" in prompt
+
+    def test_the_verdict_prompt_lets_the_rules_name_sellers_as_buyers(self):
+        assert "unless the rules name such firms as the buyer" in self._render(
+            "qualify_lead.j2", rules="A fit is: web agencies.")
 
 
     def test_without_rules_the_verdict_prompt_has_no_rules_section(self):

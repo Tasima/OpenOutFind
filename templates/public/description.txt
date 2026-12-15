@@ -1,0 +1,79 @@
+Customer description — PUBLIC-shaped buyer (OPENOUTFIND_BUYER=public)
+
+Use this when the buyer is a role in a public institution — a school, university,
+hospital or health trust, council, emergency service, government department or agency —
+that buys through procurement: a tender, a framework, or a direct award under a
+threshold.
+
+The first part goes in OPENOUTFIND_PRODUCT_DOCS ("What do you sell?"), the rest in
+OPENOUTFIND_CAMPAIGN_TARGET ("Who buys it?").
+
+── What do you sell? ──
+
+I sell: [what you offer, in one sentence — and any framework or approved-supplier list you are already on]
+
+── Who buys it? ──
+
+Who it's for: [the roles that specify, approve or run the purchase: the department head who needs it, the person who writes the requirement, procurement where they decide]
+
+At which institutions: [the kind and level — state secondary schools, regional health trusts, city councils — and how many staff]
+
+How they buy: [tender, framework, or a direct award under a threshold; the budget it comes from, if you know]
+
+What they're struggling with: [the concrete problem that person wakes up thinking about, in their service]
+
+What they've probably tried: [spreadsheets, an incumbent supplier, a system the institution outgrew — what didn't work]
+
+What they'd recognize in themselves: [a phrase from their headline, or a frustration they'd say about their service]
+
+Where they are: [one country — procurement rules stop at its border; a state or region if relevant]
+
+Signals to ignore: [suppliers and consultancies that sell to the public sector; private-sector counterparts (private schools, private clinics) unless you want them; elected officials with no budget; frontline staff with no say]
+
+
+── Why this format works ──
+
+- Institution, then role. Public titles vary from one institution to the next, so the
+  kind of institution and the role family carry more than any one title.
+- LinkedIn files public bodies under industry labels ("Primary and Secondary Education",
+  "Government Administration", "Hospitals and Health Care") more reliably than under
+  tags; naming the kind of institution lets the brief use those labels.
+- How they buy says who counts. Under a framework the department head chooses; under a
+  tender the person who writes the requirement matters as much as the one who signs.
+- Signals to ignore carries the suppliers. Firms that sell to the public sector share
+  every keyword with it and buy nothing from you.
+- One country. A run searches one market country, and procurement law stops at its
+  border anyway.
+
+
+── Worked example ──
+
+── What do you sell? ──
+
+I sell: an attendance and absence-tracking tool for secondary schools that flags persistent absence early and files the statutory returns, available on the national schools' buying framework.
+
+── Who buys it? ──
+
+Who it's for: the school business manager or business director who runs the budget and the systems, the attendance lead or deputy head responsible for attendance, and the IT or network manager who has to make it work.
+
+At which institutions: state secondary schools and the multi-academy trusts that run several of them, 50 to 500 staff.
+
+How they buy: from the framework, or a direct award under the trust's threshold; trusts buy once for all their schools.
+
+What they're struggling with: persistent absence is rising, the returns take days of manual work, and the current system only shows a problem once it's too late to act on.
+
+What they've probably tried: the attendance module of their management information system, spreadsheets kept by the attendance officer, a local-authority tool that was withdrawn.
+
+What they'd recognize in themselves: "We know which children are missing — we just find out a month too late."
+
+Where they are: United Kingdom, England.
+
+Signals to ignore: edtech suppliers and resellers, education consultants, private and independent schools, primary schools, local councillors, and classroom teachers with no attendance role.
+
+
+── Common mistakes ──
+
+- Naming the sector ("education") instead of the kind of institution.
+- Listing only procurement officers — the person who needs it usually chooses.
+- Leaving out the suppliers that sell to the same institutions.
+- Mixing countries: procurement rules differ at every border.
