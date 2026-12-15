@@ -23,13 +23,19 @@ class ErrorType:
     """401 — the key is invalid or missing."""
 
     PROVIDER_OUT_OF_CREDITS = "provider_out_of_credits"
-    """402, or a balance of zero — credits exhausted."""
+    """402, a balance of zero, or a 4xx saying the plan's quota is spent (BetterContact
+    answers a used-up Lead Finder quota with a 422) — credits exhausted."""
 
     PROVIDER_RATE_LIMITED = "provider_rate_limited"
     """429 — back off; never retry at speed, their docs say that can block the account."""
 
     PROVIDER_UNAVAILABLE = "provider_unavailable"
     """The provider could not be reached at all — distinct from any answer it gave."""
+
+    PROVIDER_REJECTED = "provider_rejected"
+    """A 4xx other than 401/402/429 — the provider refused this request as it was written,
+    and sending it again gets the same answer. The walk marks the search dead and goes on;
+    a lookup backs off like any other provider failure."""
 
     BAD_CONFIG = "bad_config"
     """A configuration value is set but unusable."""

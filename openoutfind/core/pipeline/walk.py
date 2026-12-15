@@ -99,24 +99,45 @@ def _fire_all(arms, api_key: str) -> list:
         return list(executor.map(fire, arms))
 
 
+def _search_for(arm):
+    """``arm``'s stored search, written the first time the arm fires."""
+    from openoutfind.core.models import Search
+
+    if arm.search is None:
+        arm.search, _ = Search.objects.get_or_create(key=arm.terms.key, defaults={
+            "terms": arm.terms.as_json(), "move": arm.move, **_shape()})
+    return arm.search
+
+
 def _take_in(arm, result, round_number: int):
     """Record one fired arm and its page. Returns ``(page, rows)``, or ``None`` when it
     leaves no page; ``harvest`` takes the whole round's rows in at once.
 
     A provider refusal (bad key, no credits, rate-limited through the backoff) is
-    re-raised: every later search would repeat it. An outage is not evidence about the
-    search and leaves no trace. An empty page 1 with a positive count is a transport
+    re-raised: every later search would repeat it. A refusal of *this search* (any other
+    4xx) kills it, and every search holding all its terms with it — left without a trace
+    it was picked again every round, 194 times in one run. An outage is not evidence
+    about the search and leaves no trace. An empty page 1 with a positive count is a transport
     artifact — the burst that once answered a 71-million-lead query with nothing in 0.0s
     — and leaves no trace either; with a count of 0 the search is dead. An empty deeper
     page is recorded: it marks the search's bottom.
     """
     from openoutfind.core import meter
     from openoutfind.core.errors import ErrorType
-    from openoutfind.core.models import PAGE_SIZE, Page, Search
+    from openoutfind.core.models import PAGE_SIZE, Page
     from openoutfind.discovery import query_header, step_line
     from openoutfind.enrichment.bettercontact import BetterContactUnavailable
 
     if isinstance(result, BetterContactUnavailable):
+        if result.error_type == ErrorType.PROVIDER_REJECTED:
+            search = _search_for(arm)
+            search.dead = True
+            search.save(update_fields=["dead"])
+            logger.warning("%s", step_line("fetch", f"refused by the provider ({result}) — "
+                                                    f"{arm} is dead, and so is any search "
+                                                    f"holding all its terms",
+                                           glyph="✗", color="red"))
+            return None
         if result.error_type != ErrorType.PROVIDER_UNAVAILABLE:
             raise result
         logger.warning("%s", step_line("fetch", f"provider unavailable ({result}) — "
@@ -130,9 +151,7 @@ def _take_in(arm, result, round_number: int):
     logger.info("%s", step_line("leadfinder", f"{len(fetched.leads)} leads{found} "
                                               f"· {arm.move}"))
 
-    if arm.search is None:
-        arm.search, _ = Search.objects.get_or_create(key=arm.terms.key, defaults={
-            "terms": arm.terms.as_json(), "move": arm.move, **_shape()})
+    _search_for(arm)
 
     if arm.number == 1 and not fetched.leads:
         if fetched.leads_found:

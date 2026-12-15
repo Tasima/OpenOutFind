@@ -18,6 +18,7 @@ threads, so every request passes one shared budget (``_BUDGET``).
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from collections import deque
@@ -68,6 +69,11 @@ _POLL_INTERVAL_S = 5
 _SEARCH_POLL_INTERVAL_S = 1
 _POLL_TIMEOUT_S = 300
 _HTTP_TIMEOUT_S = 30
+_REASON_CHARS = 300  # of a 4xx body kept in the refusal's message
+# How a 4xx says the plan's quota is spent, as measured 2026-12-15: "You are out of free
+# lead finder requests. Please upgrade your plan to continue using this feature."
+_QUOTA_SPENT = re.compile(r"out of (?:\w+ ){0,4}(?:requests|credits)|upgrade your plan",
+                          re.IGNORECASE)
 
 # **The rate limit counts every request, polls included, per API key across all
 # endpoints**: 100/min on Starter and free accounts, 200/min from 1,000 monthly credits,
@@ -390,9 +396,29 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
         raise BetterContactUnavailable(
             f"BetterContact redirected the call (HTTP {resp.status_code}) — not followed, "
             "so the key is not sent on")
+    if 400 <= resp.status_code < 500:
+        # The provider answered, so not an outage — read as one, the walk re-fired the
+        # same search 194 times in a row. An exhausted plan quota comes back as a 422,
+        # not a 402 ("You are out of free lead finder requests. Please upgrade your
+        # plan…"), and only its wording tells it from a refused search: it is the wallet,
+        # every later request would repeat it, so it ends the run like a 402.
+        reason = _reason(resp)
+        if _QUOTA_SPENT.search(reason):
+            raise BetterContactUnavailable(
+                f"BetterContact quota is used up (HTTP {resp.status_code}): {reason}",
+                ErrorType.PROVIDER_OUT_OF_CREDITS)
+        raise BetterContactUnavailable(
+            f"BetterContact refused the request (HTTP {resp.status_code}): {reason}",
+            ErrorType.PROVIDER_REJECTED)
 
     resp.raise_for_status()
     return resp
+
+
+def _reason(resp: requests.Response) -> str:
+    """The refusal's body on one line, cut short so an HTML page cannot flood the log."""
+    text = " ".join(str(resp.text or "").split())
+    return text[:_REASON_CHARS] + ("…" if len(text) > _REASON_CHARS else "") or "no reason given"
 
 
 def _submit(session: requests.Session, url: str, body: dict) -> str:

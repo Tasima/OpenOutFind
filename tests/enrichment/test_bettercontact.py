@@ -102,6 +102,61 @@ class TestSubmit:
             bettercontact.submit(QUERY)
 
 
+# ── a 4xx is an answer, a 5xx an outage ───────────────────────────────
+
+class TestRefusals:
+    @pytest.mark.parametrize("status", [400, 404, 422])
+    def test_a_4xx_is_rejected_with_the_providers_reason(self, keyed, status):
+        resp = _response({}, status_code=status)
+        resp.text = '{"error":   "lead_location\n is invalid"}'
+        with _patch_session(MagicMock(return_value=resp)), \
+                pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.submit(QUERY)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_REJECTED
+        assert f"HTTP {status}" in str(exc.value)
+        assert '{"error": "lead_location is invalid"}' in str(exc.value)
+
+    def test_a_long_reason_is_cut_short(self, keyed):
+        resp = _response({}, status_code=422)
+        resp.text = "x" * 5000
+        with _patch_session(MagicMock(return_value=resp)), \
+                pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.submit(QUERY)
+
+        assert len(str(exc.value)) < 400
+
+    def test_a_search_the_provider_refuses_is_rejected(self, keyed):
+        resp = _response({}, status_code=422)
+        resp.text = "bad filter"
+        with _patch_session(MagicMock(return_value=resp)), \
+                pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_REJECTED
+
+    def test_a_spent_quota_is_out_of_credits_not_a_refused_request(self, keyed):
+        """The provider's own words, measured 2026-12-15: it is the wallet, not the search,
+        so the run ends rather than the store losing every search it holds."""
+        resp = _response({}, status_code=422)
+        resp.text = ('{"success":false,"message":"You are out of free lead finder requests. '
+                     'Please upgrade your plan to continue using this feature."}')
+        with _patch_session(MagicMock(return_value=resp)), \
+                pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
+        assert "upgrade your plan" in str(exc.value)
+
+    def test_a_5xx_is_still_an_outage(self, keyed):
+        resp = _response({}, status_code=500, error=requests.HTTPError("500"))
+        with _patch_session(MagicMock(return_value=resp)), \
+                pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.submit(QUERY)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
+
+
 # ── bettercontact.poll_once ───────────────────────────────────────────
 
 class TestPollOnce:

@@ -298,7 +298,21 @@ class TestTakingPagesIn:
         assert any(arm.terms.title == {"founder"} and arm.number == 1
                    for arm in walk.search_arms.Frontier(None).arms())
 
+    def test_a_search_the_provider_refuses_is_dead_and_off_the_frontier(self, site):
+        """A 4xx is an answer about the search: read as an outage it was re-fired every
+        round, 194 times in one live run."""
+        refused = BetterContactUnavailable("HTTP 422: bad filter",
+                                           error_type=ErrorType.PROVIDER_REJECTED)
+
+        _run(site, FakeLeadFinder(outages={"founder"}, error=refused))
+
+        search = Search.objects.get(terms__title=["founder"])
+        assert search.dead and not search.pages.exists()
+        assert not any(arm.terms.title == {"founder"}
+                       for arm in walk.search_arms.Frontier(None).arms())
+
     @pytest.mark.parametrize("error_type", [ErrorType.PROVIDER_AUTH,
+                                            ErrorType.PROVIDER_OUT_OF_CREDITS,
                                             ErrorType.PROVIDER_RATE_LIMITED])
     def test_a_refusal_stops_the_run_instead_of_reading_as_nobody(self, site, error_type):
         refusal = BetterContactUnavailable("no", error_type=error_type)
@@ -353,6 +367,20 @@ class TestTheNextRound:
             assert not search.query.holds_all_of(dead)
         assert Search.objects.filter(pages__number=1).count() == Page.objects.filter(
             number=1).count()
+
+    def test_a_refused_search_is_never_fired_again_nor_any_holding_its_terms(self, site):
+        refused = BetterContactUnavailable("HTTP 422", error_type=ErrorType.PROVIDER_REJECTED)
+        _run(site, FakeLeadFinder(outages={"purchasing"}, error=refused))
+        _judge("founder")
+        finder = FakeLeadFinder()
+
+        for _ in range(3):
+            _run(site, finder)
+
+        assert not any("purchasing" in title.split() for title, _ in finder.calls)
+        refused_terms = Terms.written(title="purchasing")
+        assert not any(search.query.holds_all_of(refused_terms) and not search.dead
+                       for search in Search.objects.all())
 
     def test_nothing_is_fired_when_no_arm_brings_anybody_new(self, site):
         _run(site, FakeLeadFinder())

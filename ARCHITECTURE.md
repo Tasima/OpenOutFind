@@ -230,9 +230,17 @@ What a program depends on, and the reason both exist as one place rather than a 
   OpenAI, Anthropic, Groq and `openai_compatible` clients `max_retries=8`, Gemini
   `HttpRetryOptions(attempts=9)` (google-genai retries nothing by default, which would bench Gemini
   on its first per-minute burst). A schema-invalid answer is not a request error and does not switch.
-- **The provider's refusals are three different things**, typed at the HTTP boundary in
+- **The provider's refusals are four different things**, typed at the HTTP boundary in
   `bettercontact._request`: 401 → `provider_auth`, 402 → `provider_out_of_credits`, an exhausted 429
-  backoff → `provider_rate_limited`. Everything else stays `provider_unavailable`.
+  backoff → `provider_rate_limited`, any other 4xx → `provider_rejected` (its body, on one line and
+  cut to 300 characters, rides the message). **A spent plan quota is a 422, not a 402** — "You are
+  out of free lead finder requests. Please upgrade your plan…" — and only its wording
+  (`_QUOTA_SPENT`) tells it from a refused search, so a 4xx saying so is `provider_out_of_credits`.
+  A 5xx or a network failure stays `provider_unavailable`. The walk re-raises auth, credits and
+  rate limits, ending the run, since every later search would repeat them; a rejected search is
+  marked dead (`walk._take_in`), so neither it nor any search holding all its terms fires again.
+  Both used to read as an outage, which leaves no trace: one live run re-fired a search 194 times
+  against a spent quota.
 - **A 429 is backed off, never retried at speed** — their docs warn that a client which keeps firing
   can get the *account* blocked. The backoff is `urllib3.Retry` mounted on the session
   (`_RETRY`: 5 attempts, `backoff_factor=5` doubling, `backoff_max=120`, `respect_retry_after_header`
