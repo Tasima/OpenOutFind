@@ -41,9 +41,12 @@ upstream's (eracle/OpenOutFind) and lacks this fork's changes. Inside a checkout
 `status` never blocks and never spends. It reports:
 
 - `config`: complete, or which `OPENOUTFIND_*` variables are missing.
-- Lead and deal counts.
-- `credits`: the BetterContact balance.
-- `hub`: the contacts store's give-to-get balance, a different number from `credits`.
+- `totals`: the lead and deal counts — `exportable` (split into `exportable_with_email` and
+  `exportable_without_email`), `ranked_for_lookup`, `rejected`, `marked` and the rest.
+- `credits`: the balance of the configured email finder (BetterContact, or Apollo);
+  `credits.provider` names which.
+- `hub`: the contacts store's give-to-get balance, a different number from `credits`, and
+  `hub.url`, the store in use.
   **`known: false` means unknown, not zero**: never report it to the user as an empty balance.
 - `brief`: the judging rules in force.
 - Anything `blocked`, and why.
@@ -61,11 +64,11 @@ these — which is also why nothing ever has to be re-entered in a container or 
 | Group | Environment variables |
 |------|----------------------|
 | campaign | `OPENOUTFIND_PRODUCT_DOCS`, `OPENOUTFIND_CAMPAIGN_TARGET`; optional `OPENOUTFIND_MAX_PER_COMPANY` — at most N fits from one company; optional `OPENOUTFIND_BUYER` — `company` (a person inside a company that buys), `person` (someone running their own practice, where person and business are one), `channel` (a partner firm — agency, consultancy, integrator, reseller — that resells or recommends the product to its own clients) or `public` (a role in a public institution that buys through procurement); blank lets the brief's writer read it off the two texts, and the run stops with `buyer_unclear` when they do not say |
-| llm | `OPENOUTFIND_AI_MODEL`, `OPENOUTFIND_LLM_API_KEY`; optional fallbacks `OPENOUTFIND_AI_MODEL_2` with `OPENOUTFIND_LLM_API_KEY_2` (and `OPENOUTFIND_LLM_API_BASE_2`), then `_3`… — when a model is rate-limited, out of quota or down, the call moves to the next, and a rejected key still stops the run |
+| llm | `OPENOUTFIND_AI_MODEL`, `OPENOUTFIND_LLM_API_KEY`; optional `OPENOUTFIND_LLM_API_BASE` (required for an `openai_compatible:*` model); optional fallbacks `OPENOUTFIND_AI_MODEL_2` with `OPENOUTFIND_LLM_API_KEY_2` (and `OPENOUTFIND_LLM_API_BASE_2`), then `_3`… — when a model is rate-limited, out of quota or down, the call moves to the next, and a rejected key still stops the run |
 | bettercontact | `OPENOUTFIND_BETTERCONTACT_API_KEY` |
 | finder | optional: `OPENOUTFIND_EMAIL_FINDER` — `bettercontact` (default) or `apollo`, the one finder that buys addresses; `OPENOUTFIND_APOLLO_API_KEY` for Apollo. Search stays on BetterContact either way |
 | account | optional: `OPENOUTFIND_OPERATOR_EMAIL` — the install's contacts-store identity; `OPENOUTFIND_OPERATOR_COUNTRY` — an ISO-3166-1 alpha-2 code (`us`, `gb`); an EEA/UK/CH country stops contributing to the contacts store, and a value that is not a code is `bad_config` |
-| hub | optional: `OPENOUTFIND_CONTACTS_API_TOKEN`; `OPENOUTFIND_HUB_URL` — the contacts store's address, upstream's hub when blank; it must be `https://` (or `http://` to localhost), else `bad_config` |
+| hub | optional: `OPENOUTFIND_CONTACTS_API_TOKEN`; `OPENOUTFIND_HUB_URL` — the contacts store's address, upstream's hub when blank; it must be `https://` (or `http://` to localhost) with no query or fragment, else `bad_config` |
 
 **Writing the two campaign texts**: each buyer shape has a fill-in customer description in the
 repo, `templates/<shape>/description.txt` for `person`, `company`, `channel` and `public`
@@ -137,7 +140,7 @@ exports — the row carries the person, the company and the reason with a blank 
 | `--open` | Opens each new lead's profile in a browser. **Never pass this** — it is for a human at a terminal, and it errors out headless. |
 | `--db PATH` | Work against a SQLite file other than `~/.openoutfind/data/db.sqlite3` (same as `OPENOUTFIND_DB`). Accepted by every verb. |
 | `--agent-qualify` | Opt out of `AI_MODEL` for the qualify step — see *Answering qualify yourself* below. |
-| `--verdict fit\|no-fit`, `--reason '…'` | Answer the candidate a `qualify_pending` stop carried. Both need `--agent-qualify`. |
+| `--verdict fit\|no-fit`, `--reason '…'` | Answer the candidate a `qualify_pending` stop carried. `--verdict` needs `--agent-qualify` and `--reason`; a `--reason` alone is ignored. |
 | `--population JSON` | Answer a `population_pending` stop. Needs `--agent-qualify`; pass it through a quoted heredoc. |
 | `--keyword-guesses JSON` | Answer a `keyword_guess_pending` stop. Needs `--agent-qualify`; pass it through a quoted heredoc. |
 | `--brief PATH` | A file holding the judging rules — who fits, who does not, which companies look like buyers and are not. Stored as the store's brief, replacing any there, and read by the seed, the anchors and every verdict. Without it `AI_MODEL` writes one the first time a prompt needs it. Write it yourself when you are a stronger model than the judge: the judge then applies your rules to every lead. `status` shows the brief in force. An unreadable or empty file is `bad_config`, before any work. |
@@ -273,7 +276,7 @@ is a stable string worth branching on:
 | `goal_unreached` | Ran, produced fewer than asked. The rows are on stdout. | Read the message: a drained index is a dead end, addresses on order are a reason to run again later. |
 | `not_initialized` | No pipeline at this database yet. | `outfind check` |
 | `onboarding_incomplete` | The run was not given everything it needs. | The message names every missing variable; `outfind status` does too. |
-| `no_credential` | No BetterContact key. | Configure one; discovery needs it too. |
+| `no_credential` | The configured email finder has no key (BetterContact, or Apollo when `OPENOUTFIND_EMAIL_FINDER=apollo`). Seen in `status`'s `blocked` and from a lookup; a `find` with no BetterContact key at all stops as `onboarding_incomplete`. | Configure the finder's key. |
 | `provider_auth` | The key was rejected. | Do not retry; the key is wrong. |
 | `provider_out_of_credits` | Credits exhausted (402), or the plan's quota is used up — a 422 saying "out of free lead finder requests … upgrade your plan". | Read the message: lookup credits gone means free `find N` still works and addresses do not; the Lead Finder quota gone means discovery is stopped too until it resets or the plan is upgraded. |
 | `provider_rate_limited` | 429. | Back off. **Never retry at speed** — the provider's docs say that can block the account. |

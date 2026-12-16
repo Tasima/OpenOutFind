@@ -6,7 +6,8 @@ _This notice explains how the central contacts store operated at `hub.openoutrea
 > upstream's. The Tasima fork of OpenOutFind does not operate the store. Its code contributes to and
 > reads from the store under the same rules, and stricter in one respect: an operator country that
 > is not an ISO code stops the run, and a person located in the EEA/UK/CH is never shared (see
-> [FORK.md](FORK.md)).
+> [FORK.md](FORK.md)). The fork's code talks to this store only while `OPENOUTFIND_HUB_URL`
+> is unset; a store named there is someone else's, under its own notice.
 
 ## Who operates the store
 

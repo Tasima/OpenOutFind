@@ -93,7 +93,8 @@ The cold start has two more model calls: the walk's first searches and a few inv
 profiles. So the first `--agent-qualify` run on an empty store stops with `population_pending`
 instead. Its error object carries `product_docs`, `campaign_target`, the brief as `rules`, `buyer`,
 `population_size`, the `fields` and how the provider matches each, the allowed `seniorities`,
-`anchor_count` and the JSON `schema` of the answer. Write both parts in one object and re-run the
+`anchor_count`, `existing_anchors` (anchors an older store already holds — do not write them
+again) and the JSON `schema` of the answer. Write both parts in one object and re-run the
 same command with it, through a quoted heredoc:
 
 ```bash

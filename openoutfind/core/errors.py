@@ -44,7 +44,7 @@ class ErrorType:
     """Onboarding cannot finish from what is configured, and no TTY is available."""
 
     NOT_INITIALIZED = "not_initialized"
-    """The database has no schema yet — nothing has run here. Only ``find`` creates it."""
+    """The database has no schema yet — nothing has run here. ``find`` and ``check`` create it."""
 
     GOAL_UNREACHED = "goal_unreached"
     """A job stopped short of what was asked for. Its rows are still on stdout.
@@ -65,7 +65,7 @@ class ErrorType:
 
     POPULATION_PENDING = "population_pending"
     """``find --agent-qualify`` on a store with no cold start yet: the walk's initial
-    population (10 whole searches) and the synthetic ideal profiles are both written by
+    population (4 whole searches) and the synthetic ideal profiles are both written by
     ``AI_MODEL`` otherwise. The error object carries the product and target text, the
     brief, the field types and the JSON schema of the answer; resume with the same
     command plus ``--population '<json>'``.
@@ -82,8 +82,9 @@ class ErrorType:
 
     BUYER_UNCLEAR = "buyer_unclear"
     """``OPENOUTFIND_BUYER`` is unset and the customer's two texts do not say whether the
-    buyer is a person inside a company (``company``) or a person running their own
-    practice (``person``). The brief is written for one shape or the other, and a guess
+    buyer is a person inside a company (``company``), a person running their own practice
+    (``person``), a partner firm selling on to its clients (``channel``) or a role in a
+    public institution (``public``). The brief is written for one shape, and a guess
     would spoil every verdict after it, so the run stops before any search; set the
     variable and run again.
     """
