@@ -20,13 +20,13 @@ The authoritative state machine (with every transition and edge case) is in **[`
 
 **Where:** `core/pipeline/icp.py` → `core/pipeline/walk.py` → `core/pipeline/discover.py` → `discovery.py`
 
-Discovery is a best-first search over **searches**, not a single stored filter. One LLM pass (`icp.write_initial_population`) turns the campaign's `product_docs` + `campaign_target` into 4 whole searches — title words, a company tag phrase, a place, a seniority — plus the market and a headcount band, and round 0 fires them all. Every later round (`walk.run_round`) reads the frontier — each fired search's next page and the searches composed from every keyword the store holds (`compose.compose`) — fires the one worth the most on a Thompson draw of the belief (`search_arms.Frontier.pick`) against BetterContact **Lead Finder** — free, no emails — and persists each row as a `Lead` keyed on `profile_url` (stored, never fetched), recording every person each page returned. Nothing is ranked on landing: the next round reads the frontier as it stands after the run has judged in between. A search whose first page comes back empty is dead.
+Discovery is a best-first search over **searches**, not a single stored filter. One LLM pass (`icp.write_initial_population`) turns the campaign's `product_docs` + `campaign_target` into 4 whole searches — title words, a company tag phrase, a place, a seniority — plus the market and a headcount band, and round 0 fires them all. Every later round (`walk.run_round`) reads the frontier — each fired search's next page, every unfired written search, and the searches composed from the keywords the qualified profiles hold (`compose.compose`) — takes the ten worth the most fits at the mean belief, fires the one a single Thompson draw puts first (`search_arms.Frontier.pick`) against BetterContact **Lead Finder** — free, no emails — and persists each row as a `Lead` keyed on `profile_url` (stored, never fetched), recording every person each page returned. Nothing is ranked on landing: the next round reads the frontier as it stands after the run has judged in between, and a few people drawn at random from each search are judged (`core/pipeline/probe.py`) so a bad page stops being paged. A search whose first page comes back empty with a count of 0 is dead, and so is one the provider refuses as written (`provider_rejected`); a spent quota ends the run as `provider_out_of_credits` rather than killing searches.
 
 ## 2. Embedding (at discovery time)
 
-**Where:** `discovery.py:embed_row` → `core/db/leads.py:create_lead`
+**Where:** `discovery.py:profile_text_for` → `core/db/leads.py:store_rows`
 
-The lead's `profile_text` (headline, company description, title, seniority, industry, location) is built from the Lead Finder row and embedded (384-dim `BAAI/bge-small-en-v1.5`) onto `Lead.embedding`. No scrape, no re-fetch.
+The lead's `profile_text` (headline, company description, title, seniority, industry, location) is built from the Lead Finder row and embedded (384-dim `BAAI/bge-small-en-v1.5`) onto `Lead.embedding` — one `store_rows` call per round, so the whole round is embedded in one pass. No scrape, no re-fetch.
 
 ## 3. Qualification (LLM)
 
@@ -47,9 +47,9 @@ A GP confidence gate promotes `QUALIFIED → READY_TO_FIND_EMAIL` when `P(f>0.5)
 
 **Where:** `enrichment/lookup.py` — `buy_address` (submit) + `check_lookup` (poll)
 
-`buy_address` tries the free cross-operator hub cache first (`contacts.resolve`) — a hit routes straight to `RESOLVED`. Otherwise it fires a paid BetterContact job and parks the deal at `FINDING_EMAIL`, holding the `request_id` on the deal itself; `check_lookup` polls it:
+`buy_address` tries the free cross-operator hub cache first (`contacts.resolve`) — a hit routes straight to `RESOLVED`. Otherwise it calls the finder `OPENOUTFIND_EMAIL_FINDER` names (`enrichment/provider.py`). **Apollo** answers in the same call, so the deal goes straight to `RESOLVED` or `NO_EMAIL_FOUND`. **BetterContact** (the default) starts an async job: the deal parks at `FINDING_EMAIL`, holding the `request_id` on the deal itself, and `check_lookup` polls it:
 
-- **hit** → `RESOLVED` (address stored, and given back to the hub)
+- **hit** → `RESOLVED` (address stored, and given back to the hub — never an Apollo hit, whose terms forbid sharing)
 - **miss** (job done, no address) → `NO_EMAIL_FOUND`, **blank outcome** (ML-skipped — an unfindable address is not a fit signal, so the labeler keeps the lead at label=1)
 - **still running** → double `not_before` and ask again on the same `request_id`. There is no deadline and no attempt limit: an unterminated job is queued, not lost, and abandoning it would pay for a second one.
 - **couldn't run** → back to `READY_TO_FIND_EMAIL` (no credit spent)

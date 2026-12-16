@@ -154,7 +154,7 @@ class BayesianQualifier(GPBaldQualifier):
         The anchors themselves are permanent (``set_anchors`` never trims them), but the
         phase clock is independent of that: it is ``n_real_positives < ANCHOR_COUNT``, the
         same threshold the anchors were sized to. Once real acceptances reach that count,
-        balancing (``_balance``) and the explore/exploit split (``top_up._advance``) take
+        balancing (``_balance``) and the explore/exploit split (``top_up.top_up``) take
         over even though the anchors keep contributing to every fit after that — there is
         simply enough real evidence for the balance to be meaningful around them.
         """

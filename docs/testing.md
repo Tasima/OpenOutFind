@@ -12,10 +12,7 @@ make test                 # full suite (native — tests do not run in Docker)
 ```
 
 On Windows the venv's interpreter is `.venv\Scripts\python` (`.venv/Scripts/python -m pytest` from
-Git Bash). One test, `tests/enrichment/test_bettercontact.py::TestSignupUrl::test_nothing_we_ship_writes_the_signup_url_without_it`,
-reads the README and `docs/*.md` with `Path.read_text()` and no encoding, so on a Windows code page
-it fails with `UnicodeDecodeError` on any non-ASCII character. CI runs on Linux (UTF-8), where it
-passes. Set `PYTHONUTF8=1` locally to match CI.
+Git Bash). The suite reads its own files as UTF-8, so it no longer depends on the locale's code page.
 
 ## Layout
 
@@ -60,6 +57,5 @@ tests/
 run — has yet taken the happy path end to end with live `OPENOUTFIND_LLM_API_KEY` and
 `OPENOUTFIND_BETTERCONTACT_API_KEY`. That includes the Claude Code plugin: the skill is
 inventoried and fires correctly on the refusal paths (it runs `status`, reads
-`onboarding_incomplete`, names the right variables and declines to accept the legal notice
-for the user), but a session that returns leads has never been observed. Exercising it costs
+`onboarding_incomplete` and names the right variables), but a session that returns leads has never been observed. Exercising it costs
 one BetterContact credit per verified hit.

@@ -47,8 +47,7 @@ make test                                              # the whole suite
 .venv/bin/pytest -k test_name                          # one test
 ```
 
-- On Windows, use `.venv\Scripts\python -m pytest` and set `PYTHONUTF8=1`.
-  [docs/testing.md](docs/testing.md) explains the one test that needs it.
+- On Windows, use `.venv\Scripts\python -m pytest`.
 - Tests mirror the source tree: the tests of `openoutfind/core/pipeline/walk.py` live in
   `tests/core/pipeline/test_walk.py`.
 - Mock at the boundaries (BetterContact, Apollo, the hub, the LLM), never inside the pipeline.

@@ -10,6 +10,12 @@
 > `hub.openoutreach.app` (Section 6, run by upstream's maintainer, which this fork's code still reads
 > from and contributes to), the affiliate links in Section 4 (upstream's), and the OpenOutreach
 > wizard and newsletter (Section 2). The fork never gives an Apollo-resolved address to the store.
+> The store's address is only a default: `OPENOUTFIND_HUB_URL` points the fork's code at another
+> store, whose operator's own terms then apply in place of Section 6. Where Section 6 describes the
+> code, the fork differs in two ways: an operator country that is not an ISO code stops the run
+> (`bad_config`) rather than being treated as protected, and an install's store token is minted from
+> the operator email whatever the country, so what a protected operator may read is decided by the
+> store's give-to-get balance, not by the token.
 
 OpenOutFind is a self-hosted, open-source **lead finder**. It discovers B2B leads from a **licensed third-party data provider**, qualifies them against your described ICP on your own machine, optionally resolves a work email for the best-fit leads through a **paid third-party email-finder**, and hands the result to you as a file. It is **browserless: it does not use, log into, scrape, or automate any social network or professional-network account, and it stores no such credentials.** By running this software, you acknowledge and accept the following facts, risks, and terms.
 

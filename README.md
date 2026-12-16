@@ -3,8 +3,11 @@
 # OpenOutFind — open-source AI agent for B2B lead generation
 
 > **This is the Tasima fork of [eracle/OpenOutFind](https://github.com/eracle/OpenOutFind).** It is
-> an independent fork: it adds buyer-shape briefs (`OPENOUTFIND_BUYER`) and a security-hardening
-> pass, publishes its own image, and pulls from upstream selectively. What differs from upstream,
+> an independent fork: it adds buyer-shape briefs (`OPENOUTFIND_BUYER` — company, person, channel
+> or public), an LLM fallback chain (`OPENOUTFIND_AI_MODEL_2`, `_3`…), a configurable contacts store
+> (`OPENOUTFIND_HUB_URL`), typed provider refusals (`provider_rejected`, a spent quota read as
+> `provider_out_of_credits`) and a security-hardening pass, publishes its own image, and pulls from
+> upstream selectively. What differs from upstream,
 > and why, is in **[FORK.md](FORK.md)**; how to work on it is in **[CONTRIBUTING.md](CONTRIBUTING.md)**.
 
 > **Describe your product. Define your target market. The AI finds the people who fit — and tells you why each one does.**
@@ -47,10 +50,10 @@ It has **zero platform-ToS surface**: browserless, no social-network account, no
 **How it works:**
 
 1. **You provide** a product description and a campaign objective (e.g. "SaaS analytics platform" targeting "VP of Engineering at Series B startups")
-2. **An LLM writes 10 whole searches** — "a head of procurement at a coffee roasting company in California" — and pages matching firmographic profiles from a **licensed discovery source** (BetterContact **Lead Finder**) — no emails yet, billed nothing
-3. **Discovery searches best-first**: each round values every search one step from those already fired — a word added or dropped, a company tag swapped, the next page — and fires the one expected to bring the most new people who fit
+2. **An LLM writes 4 whole searches** — "a head of procurement at a coffee roasting company in California" — and pages matching firmographic profiles from a **licensed discovery source** (BetterContact **Lead Finder**) — no emails yet, billed nothing
+3. **Discovery searches best-first**: each round values every fired search's next page and every search it can compose from the keywords the qualified people hold — title words, a company tag, a seniority, a place — and fires the one a random draw of its belief puts first among the ten expected to bring the most new people who fit
 4. **An LLM qualifies each candidate** against your ICP and **writes down why**. A model of your ICP (Gaussian Process over profile embeddings) learns from those verdicts and picks who to qualify next
-5. **Every lead you have prints as CSV when the run ends** — name, title, company, website, profile URL, and the `reason` — so `> leads.csv` is the only file there is. Ask for addresses (`find 10 emails`, or `--emails`) and the best-fit leads get a **paid email lookup** first, one credit per verified hit, gated on the model's confidence so the spend goes to the leads most likely to fit
+5. **Every lead you have prints as CSV on stdout** — what the store already holds at once, then each new lead the moment it settles — name, title, company, website, profile URL, and the `reason` — so `> leads.csv` is the only file there is. Ask for addresses (`find 10 emails`, or `--emails`) and the best-fit leads get a **paid email lookup** first, one credit per verified hit, gated on the model's confidence so the spend goes to the leads most likely to fit
 
 Searching the licensed source is free, so the system can afford to look at a lot and spend paid lookups only on the best fits. *(The learning loop is an active experiment — it is not yet shown to beat picking at random, and no claim is made that it does.)*
 
@@ -65,8 +68,9 @@ amount, and you get it back:
 outfind find 10 emails > leads.csv
 ```
 
-It runs until it has ten more leads carrying an address, prints **every lead you have** as CSV, and
-exits — so the file you just wrote is always the current truth, and there is nothing to poll and
+It runs until it has ten more leads carrying an address, prints **every lead you have** as CSV —
+what is already there straight away, then each new one as it settles (`--batch` waits and prints
+once at the end) — and exits — so the file you just wrote is always the current truth, and there is nothing to poll and
 nothing to supervise. Exit 0 means it got what you asked for; anything short still prints its rows
 and says why it stopped.
 
@@ -132,7 +136,7 @@ Two things that are *not* privileges, and that is the point:
 - 🛡️ **Zero platform-ToS surface** — browserless, no social-network account, no scraping — nothing to get banned
 - 💸 **Pay only for what resolves** — searching is free; a paid lookup is rationed and billed on a verified hit
 - 📤 **Exports where you already work** — CSV in the shape the sequencer importers expect
-- ⚡ **One-command setup** — `uvx --from git+https://github.com/Tasima/OpenOutFind outfind find 10`, configured by four environment variables, no container required
+- ⚡ **One-command setup** — `uvx --from git+https://github.com/Tasima/OpenOutFind outfind find 10`, configured by five environment variables, no container required
 
 Every comparable tool that qualifies leads for you is paid SaaS. This one is open source under Apache 2.0, runs on your machine, and you bring your own provider keys.
 
@@ -178,7 +182,7 @@ pip install git+https://github.com/Tasima/OpenOutFind && outfind find 10
 > which has neither buyer shapes nor this fork's security changes. The fork has no PyPI name of its
 > own yet (see [FORK.md](FORK.md), *Open items*).
 
-**You configure it with three things, and they live in your environment** (`OPENOUTFIND_*`): what you sell and to whom, an LLM key, and a BetterContact key. Your own email and country are optional: the email gives the install an identity in the shared contacts store, and an EEA/UK/CH country stops it contributing there. **What leaves your machine otherwise**: every page of Lead Finder results, minus the employer's free-text description and with a profile vector computed locally, and every work email a paid finder resolves — to `hub.openoutreach.app`, never for people in the EEA/UK/CH (see the [Legal Notice](./LEGAL_NOTICE.md) §6). Nothing is stored and nothing is prompted for — `find` reads them on every run and stops naming anything missing, and `outfind check` does the same deliberately, prints what it read and spends nothing. (If you would rather be *asked*, [OpenOutreach](https://github.com/eracle/OpenOutreach) is the one-install bundle with the wizard.) What the pipeline *finds* lives in `~/.openoutfind/data`, so stopping and starting loses nothing: the number you ask for is *more than you already have*, so running it again continues where it left off. No browser, no daemon manager, no container.
+**You configure it with three things, and they live in your environment** (`OPENOUTFIND_*`): what you sell and to whom (`PRODUCT_DOCS`, `CAMPAIGN_TARGET`), an LLM (`AI_MODEL`, `LLM_API_KEY`), and a BetterContact key. A second and third model can stand behind the first (`AI_MODEL_2`, `LLM_API_KEY_2`, …): when one is rate-limited or out of quota the run switches to the next instead of stopping — see [docs/configuration.md](docs/configuration.md). Your own email and country are optional: the email gives the install an identity in the shared contacts store, and an EEA/UK/CH country stops it contributing there. **What leaves your machine otherwise**: every page of Lead Finder results, minus the employer's free-text description and with a profile vector computed locally, and every work email a paid finder resolves — to `hub.openoutreach.app` (or the store `OPENOUTFIND_HUB_URL` names), never for people in the EEA/UK/CH (see the [Legal Notice](./LEGAL_NOTICE.md) §6). Nothing is stored and nothing is prompted for — `find` reads them on every run and stops naming anything missing, and `outfind check` does the same deliberately, prints what it read and spends nothing. (If you would rather be *asked*, [OpenOutreach](https://github.com/eracle/OpenOutreach) is the one-install bundle with the wizard.) What the pipeline *finds* lives in `~/.openoutfind/data`, so stopping and starting loses nothing: the number you ask for is *more than you already have*, so running it again continues where it left off. No browser, no daemon manager, no container.
 
 **Who is the buyer?** Optionally set `OPENOUTFIND_BUYER` to `company` (someone inside a company that buys), `person` (someone running their own practice, where person and business are one), `channel` (an agency, consultancy or reseller that sells your product on to its own clients) or `public` (a role in a public institution that buys through procurement). Start from the matching fill-in description — [`company`](templates/company/description.txt), [`person`](templates/person/description.txt), [`channel`](templates/channel/description.txt) or [`public`](templates/public/description.txt): the part above *Who buys it?* is `OPENOUTFIND_PRODUCT_DOCS`, the rest `OPENOUTFIND_CAMPAIGN_TARGET`. Left blank, the shape is read off your two texts, and a run whose texts do not say stops as `buyer_unclear` instead of guessing.
 
@@ -193,8 +197,17 @@ outfind find 0              # no work — just print what you already have
 outfind find 1 --open       # ...and open each new profile in your browser as it lands
 outfind find 1 --debug      # ...and show the discovery walk's reasoning as it goes
 outfind find 10 --exclude delivered.txt   # ...never judging or printing the profiles listed
+outfind find 10 --new       # ...printing only what this run produced
+outfind find 10 --json      # ...as JSON Lines, the run's outcome as one object on stderr
 outfind status              # what is configured, blocked and counted
 ```
+
+`find` takes a few more flags for a caller that knows more than the environment does: `--brief PATH`
+hands in the judging rules (who fits, who does not) instead of letting the model write them,
+`--labels PATH` seeds a fresh store with a customer's own marks as verdicts, and `--agent-qualify`
+lets a calling agent (Claude Code, say) give the verdicts itself instead of paying for a second
+model call — the run stops at each decision with a typed error carrying what to decide. `outfind
+find --help` lists them all.
 
 `--exclude` takes a file of LinkedIn URLs, one per line: a listed profile is never put up for a
 verdict, never printed and never counted toward the goal — handy when the same store serves someone
@@ -235,7 +248,7 @@ For contributors or if you prefer running directly on your machine.
 git clone https://github.com/Tasima/OpenOutFind.git
 cd OpenOutFind
 
-# Install deps, run migrations, and bootstrap CRM
+# Install deps (editable) and run migrations; the CRM bootstraps itself on the first run
 make setup
 ```
 
@@ -313,7 +326,8 @@ The run ends when the goal is met, or when **nothing can advance right now** —
 
 Discovered profiles are embedded (384-dim FastEmbed vectors) from the licensed firmographic payload. Which profile to evaluate next is a balance-driven choice:
 
-- **On a large pool, first** → **calibrate**: judge about √N profiles drawn at random across score bands, so the run learns how often a profile at each score actually fits
+- **After each search, first** → **probe**: judge a few people drawn at random from what the latest search brought, so a page that came back bad stops being paged
+- **On a large pool** → **calibrate**: judge about √N profiles drawn at random across score bands, so the run learns how often a profile at each score actually fits
 - **When negatives outnumber positives** → **exploit**: pick the profile with highest predicted qualification probability, as long as it clears the bar (fill the pipeline with likely positives)
 - **Otherwise** → **explore**: pick the profile with highest BALD (Bayesian Active Learning by Disagreement) score (seek the most informative label)
 
@@ -331,16 +345,20 @@ Behaviour is configured by the environment (see [docs/configuration.md](docs/con
 
 ```
 ├── docs/                             # architecture, configuration, docker, lifecycle, testing
-├── templates/                        # one folder per buyer shape (person/, company/): the
-│                                     #   customer description + the brief prompt; infer.j2
-├── skills/find-leads/                # the Claude Code skill (with .claude-plugin/)
+├── templates/                        # one folder per buyer shape (company/, person/, channel/,
+│                                     #   public/): the customer description + the brief prompt;
+│                                     #   infer.j2 for a blank OPENOUTFIND_BUYER
+├── skills/find-leads/                # the Claude Code skill (SKILL.md + references/)
+├── .claude-plugin/                   # the plugin + marketplace manifests that ship the skill
 ├── openoutfind/                      # single source package; Django apps nested inside
+│   ├── __init__.py                  # the library: setup, exclude, find, leads
 │   ├── __main__.py                  # the `outfind` console script — the entry point
 │   ├── settings.py                  # Django settings (SQLite at ~/.openoutfind/data/db.sqlite3)
 │   ├── core/                        # engine app: the job + cycle, config (env) and
 │   │                                #   the readiness check, LLM factory, ML +
 │   │                                #   discovery/qualify pipeline, the lead export
-│   ├── enrichment/                  # the one paid step: provider client + buy/check lookup
+│   ├── enrichment/                  # the one paid step: the finder seam (BetterContact or
+│   │                                #   Apollo) + buy/check lookup
 │   ├── crm/                         # Lead + Company + Deal models
 │   └── contacts/                    # the shared contacts-store client (the hub)
 ├── manage.py                         # checkout shim over openoutfind/__main__.py
@@ -357,7 +375,8 @@ Behaviour is configured by the environment (see [docs/configuration.md](docs/con
 
 - [Fork notes: changes from upstream, and the fork's rules](./FORK.md)
 - [Contributing](./CONTRIBUTING.md)
-- [Architecture](./docs/architecture.md)
+- [Architecture](./ARCHITECTURE.md)
+- [The Claude Code skill](./skills/find-leads/SKILL.md)
 - [Configuration](./docs/configuration.md)
 - [Docker Installation](./docs/docker.md)
 - [Lead & Deal Lifecycle](./docs/profile_lifecycle.md)
@@ -415,7 +434,7 @@ The sponsorship below funds upstream, eracle/OpenOutFind, which this fork builds
 
 ## 📜 Legal Notice
 
-By using this software you accept the [Legal Notice](LEGAL_NOTICE.md). It covers the third-party services you connect (data provider, email-finder), your responsibilities as data controller under data-protection law, the newsletter question the OpenOutreach wizard asks, the central contacts store, and liability disclaimers.
+By using this software you accept the [Legal Notice](LEGAL_NOTICE.md). It covers the third-party services you connect (data provider, email-finders), your responsibilities as data controller under data-protection law, the newsletter question the OpenOutreach wizard asks (OpenOutFind itself subscribes nobody), the central contacts store, and liability disclaimers.
 
 **Use at your own risk — no liability assumed.**
 

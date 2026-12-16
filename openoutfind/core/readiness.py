@@ -108,7 +108,7 @@ def missing_variables() -> dict[str, list[str]]:
 
 
 def _check_buyer() -> None:
-    """A buyer shape that is set must be one of the two; blank is left to the brief."""
+    """A buyer shape that is set must be one of the four; blank is left to the brief."""
     buyer = SiteConfig.load().buyer
     if buyer and buyer not in BUYER_SHAPES:
         raise OpenOutFindError(
