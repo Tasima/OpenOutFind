@@ -38,6 +38,9 @@ Layering: `core` owns orchestration, the ML/discovery/qualify pipeline and the m
 `enrichment` owns the paid provider call and its pipeline step. `core` imports it only at
 wiring points (the cycle's hierarchy).
 
+What discovery and the email finder read from their providers, field by field, and what a
+different contact or data source would have to supply: [`docs/data-sources.md`](docs/data-sources.md).
+
 **What used to be here.** An `emails` app carried Mailbox, SMTP/IMAP, the mail log, the sender,
 the three send guards and two pipeline steps; `core` carried the outreach agent and the sending
 window; `chat` and `legacy` were model-less apps holding migration history. All of it is gone.
