@@ -49,7 +49,10 @@ Only what the pipeline produced or measured, which is the line: *who made this v
 | Where | What |
 |:------|:-----|
 | `Search` / `Page` / `PageLead` | the walk — every search written or fired, each page it fired in which round and who was on it, and the size band and market every search rides (written by `icp.write_initial_population`, copied by every search fired after) |
-| `KeywordVector` | each keyword's embedding under the embedding model's name, so a store embeds a keyword once |
+| `Brief` | the judging rules the prompts read and the buyer shape they were written for (`core/pipeline/brief.py`) |
+| `MarketGuess` / `KeywordGuess` | the LLM's counts for the market and each keyword, the walk's prior (`core/pipeline/keyword_guess.py`) |
+| `CalibrationBar` / `CalibrationDraw` | the measured spend bar and the verdicts drawn to measure it (`core/ml/calibration.py`) |
+| `RunningMean` | the measured times the steering prices moves with (`core/meter.py`) |
 | `Lead` with `synthetic=True` | the anchors — invented ideal leads the LLM wrote from the ICP, with the same `profile_text`, `source_fields` and embedding a real lead carries. Permanent once written, never contacted, never exported |
 | `Lead` / `Company` / `Deal` | the leads themselves and the LLM's verdict on each |
 | Django `User` | the operator — identity, written once, because a renamed variable must not rename the person a campaign belongs to |
@@ -69,7 +72,7 @@ the sending leg. **Nothing here needs a mailbox**, and nothing asks for one.
 Your `operator_country_code` is your own jurisdiction and nothing else — it decides whether this install
 contributes to the contacts store (`geo.is_eea_located`): an EEA/UK/CH country turns the give-back
 off, any other country or none leaves it on. The country a *lead* is tagged with comes
-from the query that found them, and lives on the query node.
+from the search that found them, and lives on the `Search` (and on `Lead.country_code`).
 
 ## Hardcoded Defaults (`core/conf.py`)
 
@@ -81,8 +84,9 @@ Not user-configurable; edit the source to change.
 | `CAMPAIGN_CONFIG.min_gp_confidence` | `0.7` | The bar until the calibrate arm has derived one: the GP probability exploit judges against and the promote gate (`QUALIFIED → READY_TO_FIND_EMAIL`) reads. **A spend gate and nothing else** — not a quality score, and deliberately absent from the export. |
 | `CAMPAIGN_CONFIG.calibration_min_band_verdicts` | `5` | Calibration verdicts each of the 8 score bands needs. Also switches the arm on: only when √N reaches 40, a pool of 1,600 or more. |
 | `CAMPAIGN_CONFIG.run_hour_dollars` | `0.01786` | An hour of run time, priced as the smallest machine a run needs on its own: a 1 vCPU / 2 GiB DigitalOcean droplet ($12/month). A run peaks at ~0.8 GB. |
-| `CAMPAIGN_CONFIG.search_seconds` | `70` | One Lead Finder page, polling included. Lead Finder bills nothing, so this is a search's whole cost. |
-| `CAMPAIGN_CONFIG.verdict_seconds_model` / `verdict_dollars_model` | `5` / `0.002` | One verdict by the configured model: its time and its LLM bill (a Haiku-class call). |
+| `CAMPAIGN_CONFIG.round_seconds` | `15` | One round of the walk: a Lead Finder page fired and taken in. Lead Finder bills nothing, so time is a search's whole cost. A starting value, replaced by the store's measured mean. |
+| `CAMPAIGN_CONFIG.ingest_seconds_per_lead` | `0.2` | Embedding and storing one new lead. A starting value, replaced by the measured mean. |
+| `CAMPAIGN_CONFIG.verdict_seconds_model` / `verdict_dollars_model` | `5` / `0.005` | One verdict by the configured model: its time, and the LLM bill for a model missing from `MODEL_PRICES` (a priced model is billed `verdict_input_tokens` / `verdict_output_tokens` at its rates). |
 | `CAMPAIGN_CONFIG.verdict_seconds_agent` / `verdict_dollars_agent` | `40` / `0.05` | One verdict by a calling agent under `--agent-qualify`. A dearer verdict raises the bar. |
 | `CAMPAIGN_CONFIG.qualification_n_mc_samples` | `100` | Monte Carlo samples for BALD. |
 | `CAMPAIGN_CONFIG.embedding_model` | `BAAI/bge-small-en-v1.5` | FastEmbed model for 384-dim embeddings. |

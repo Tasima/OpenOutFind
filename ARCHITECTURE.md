@@ -86,7 +86,7 @@ A failure answers in the caller's format too: `--json` turns the `error:` line i
 the state directory already does: everything an install writes hangs off one root
 (`defaults.state_dir()`), so **`rm -rf ~/.openoutfind` followed by `outfind find` is the
 reset**, and configuration comes back from the environment. What that costs is real and worth
-naming: the ICP seed only runs when there are **no** query nodes yet, so there is now no way to
+naming: the initial population is only written when there are **no** searches yet, so there is now no way to
 re-seed a walk *while keeping* its leads and verdicts. Changing the ICP text means starting the
 evidence over too.
 
