@@ -208,6 +208,21 @@ def test_the_hub_key_names_the_configured_hub(site_config, configured, has_key, 
     assert document["hub"]["url"] == "https://hub.example.org"
 
 
+@pytest.mark.django_db
+def test_a_hub_switched_off_is_reported_off_and_never_asked(site_config, configured, has_key,
+                                                            balance, configure):
+    configure(hub_url="off", contacts_api_token="tok")
+
+    with balance(value=40), patch("openoutfind.contacts.service.requests") as requests:
+        document = status_module.build_status()
+        text = render(document)
+
+    assert document["hub"] == {"balance": None, "known": False, "url": "off"}
+    assert "Hub store: off — nothing is shared with a hub." in text
+    requests.post.assert_not_called()
+    requests.get.assert_not_called()
+
+
 # ── rendering ────────────────────────────────────────────────────
 
 @pytest.mark.django_db

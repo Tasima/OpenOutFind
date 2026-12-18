@@ -68,7 +68,7 @@ these — which is also why nothing ever has to be re-entered in a container or 
 | bettercontact | `OPENOUTFIND_BETTERCONTACT_API_KEY` |
 | finder | optional: `OPENOUTFIND_EMAIL_FINDER` — `bettercontact` (default) or `apollo`, the one finder that buys addresses; `OPENOUTFIND_APOLLO_API_KEY` for Apollo. Search stays on BetterContact either way |
 | account | optional: `OPENOUTFIND_OPERATOR_EMAIL` — the install's contacts-store identity; `OPENOUTFIND_OPERATOR_COUNTRY` — an ISO-3166-1 alpha-2 code (`us`, `gb`); an EEA/UK/CH country stops contributing to the contacts store, and a value that is not a code is `bad_config` |
-| hub | optional: `OPENOUTFIND_CONTACTS_API_TOKEN`; `OPENOUTFIND_HUB_URL` — the contacts store's address, upstream's hub when blank; it must be `https://` (or `http://` to localhost) with no query or fragment, else `bad_config` |
+| hub | optional: `OPENOUTFIND_CONTACTS_API_TOKEN`; `OPENOUTFIND_HUB_URL` — the contacts store's address, upstream's hub when blank; it must be `https://` (or `http://` to localhost) with no query or fragment, else `bad_config`; `off` sends nothing to any hub, and `status` then shows `hub.url` as `"off"` |
 
 **Writing the two campaign texts**: each buyer shape has a fill-in customer description in the
 repo, `templates/<shape>/description.txt` for `person`, `company`, `channel` and `public`

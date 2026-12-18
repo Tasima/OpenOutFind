@@ -145,10 +145,12 @@ def _check_operator_country() -> None:
 def _check_hub_url() -> None:
     """Refuse a hub address that is not https (or http to this machine), and say which
     hub a run uses when it is not the default — that is where its pages are shared."""
-    from openoutfind.contacts.service import DEFAULT_HUB_URL, hub_url
+    from openoutfind.contacts.service import DEFAULT_HUB_URL, HUB_OFF, hub_url
 
     url = hub_url()
-    if url != DEFAULT_HUB_URL:
+    if url == HUB_OFF:
+        logger.info("contacts store: off — nothing is shared with a hub")
+    elif url != DEFAULT_HUB_URL:
         logger.info("contacts store: %s", url)
 
 

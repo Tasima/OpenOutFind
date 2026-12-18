@@ -406,7 +406,9 @@ Four rules, each answering a way this could go quietly wrong:
   `Germany` or `DEU` must not read as "outside the EEA" — it has to be an ISO code (`UK` is read as
   `gb`). `HUB_URL` is another (`_check_hub_url` → `contacts.service.hub_url`): blank is upstream's
   hub, a set value must be https, or http to localhost, since the bearer token and the operator's
-  email ride every hub call; a run pointed at another hub logs which one.
+  email ride every hub call; a run pointed at another hub logs which one. `off` switches the hub
+  off (`contacts.service.hub_enabled`): no token is held and `resolve`/`_send` make no request,
+  whatever email or token is set, and the run logs `contacts store: off`.
 - **The operator is a row, written once** (`_ensure_operator` → `User`, seeded from the optional
   `OPENOUTFIND_OPERATOR_EMAIL`). Identity is not an answer to be re-read: a renamed variable must
   not rename the person a campaign belongs to, or re-key the contacts store. Without an email the
