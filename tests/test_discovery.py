@@ -108,6 +108,37 @@ class TestAsPlace:
         assert discovery.as_place("Bosnia and herzegovina") == "Bosnia and Herzegovina"
 
 
+class TestCountries:
+    """Lead Finder matches a country against its own list, exactly: a name off it counts 0."""
+
+    @pytest.mark.parametrize("country", discovery.COUNTRIES)
+    def test_every_listed_country_is_sent_as_listed(self, country):
+        """Written and composed searches both build the place in ``place_of``; a composed one
+        from a lowercased copy, which title-casing turned into ``Timor-leste``."""
+        from openoutfind.core.pipeline.terms import place_of, split_place
+
+        assert place_of("", country) == country
+        assert place_of("", split_place(country)[1]) == country
+
+    @pytest.mark.parametrize("written,listed", [
+        ("cote d'ivoire", "Côte d'Ivoire"),
+        ("CÔTE D\u2019IVOIRE", "Côte d'Ivoire"),
+        ("  guinea-bissau ", "Guinea-Bissau"),
+        ("Sao Tomé and Príncipe", "Sao Tome and Principe"),
+    ])
+    def test_case_accents_and_a_curly_apostrophe_are_ignored(self, written, listed):
+        assert discovery.country_name(written) == listed
+
+    @pytest.mark.parametrize("name", ["Ivory Coast", "USA", "Other", ""])
+    def test_a_name_off_the_list_is_none(self, name):
+        assert discovery.country_name(name) is None
+
+    def test_a_state_keeps_its_title_casing(self):
+        from openoutfind.core.pipeline.terms import place_of
+
+        assert place_of("california", "united states") == "California, United States"
+
+
 class TestProfileTextFor:
     def test_joins_fields_in_order_lowercased(self):
         row = {

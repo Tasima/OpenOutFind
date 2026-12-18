@@ -53,9 +53,11 @@ tests/
 
 ## What the suite does not cover
 
-**A `find` that actually finds.** Every external call is stubbed, so no test — and no manual
-run — has yet taken the happy path end to end with live `OPENOUTFIND_LLM_API_KEY` and
-`OPENOUTFIND_BETTERCONTACT_API_KEY`. That includes the Claude Code plugin: the skill is
+**A `find` that actually finds.** Every external call is stubbed, so no test takes the happy path
+end to end with live `OPENOUTFIND_LLM_API_KEY` and `OPENOUTFIND_BETTERCONTACT_API_KEY`. One manual
+run with live keys is recorded, the 2026-12-15 check of the channel template (FORK.md change 14),
+and it fired real searches until the free Lead Finder quota ran out; no run is recorded meeting
+its goal. That includes the Claude Code plugin: the skill is
 inventoried and fires correctly on the refusal paths (it runs `status`, reads
 `onboarding_incomplete` and names the right variables), but a session that returns leads has never been observed. Exercising it costs
 one BetterContact credit per verified hit.

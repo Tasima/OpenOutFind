@@ -108,6 +108,10 @@ def _render_credits(credits: dict) -> str:
 
 
 def _render_hub(hub: dict) -> str:
+    from openoutfind.contacts.service import HUB_OFF
+
+    if hub["url"] == HUB_OFF:
+        return "Hub store: off — nothing is shared with a hub."
     where = f"Hub store ({hub['url']})"
     if not hub["known"]:
         return f"{where}: no balance on record — a hub outage, or not registered yet."

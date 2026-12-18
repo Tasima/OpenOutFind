@@ -41,10 +41,16 @@ def split_place(place: str) -> tuple[str, str]:
 
 
 def place_of(state: str, country: str) -> str:
-    """A place in the casing the index matches — ``State, Country`` or ``Country``."""
-    from openoutfind.discovery import as_place
+    """A place in the casing the index matches — ``State, Country`` or ``Country``.
 
-    country, state = as_place(country), as_place(state)
+    The country is spelt as Lead Finder's list spells it (``discovery.country_name``),
+    since a composed search rebuilds it from a lowercased copy that title-casing cannot
+    restore (``côte d'ivoire``, ``timor-leste``); a name off the list, which the written
+    population refuses, falls back to title-casing as states always do.
+    """
+    from openoutfind.discovery import as_place, country_name
+
+    country, state = country_name(country) or as_place(country), as_place(state)
     if not country:
         return ""
     return f"{state}, {country}" if state else country

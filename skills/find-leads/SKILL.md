@@ -68,7 +68,7 @@ these — which is also why nothing ever has to be re-entered in a container or 
 | bettercontact | `OPENOUTFIND_BETTERCONTACT_API_KEY` |
 | finder | optional: `OPENOUTFIND_EMAIL_FINDER` — `bettercontact` (default) or `apollo`, the one finder that buys addresses; `OPENOUTFIND_APOLLO_API_KEY` for Apollo. Search stays on BetterContact either way |
 | account | optional: `OPENOUTFIND_OPERATOR_EMAIL` — the install's contacts-store identity; `OPENOUTFIND_OPERATOR_COUNTRY` — an ISO-3166-1 alpha-2 code (`us`, `gb`); an EEA/UK/CH country stops contributing to the contacts store, and a value that is not a code is `bad_config` |
-| hub | optional: `OPENOUTFIND_CONTACTS_API_TOKEN`; `OPENOUTFIND_HUB_URL` — the contacts store's address, upstream's hub when blank; it must be `https://` (or `http://` to localhost) with no query or fragment, else `bad_config` |
+| hub | optional: `OPENOUTFIND_CONTACTS_API_TOKEN`; `OPENOUTFIND_HUB_URL` — the contacts store's address, upstream's hub when blank; it must be `https://` (or `http://` to localhost) with no query or fragment, else `bad_config`; `off` sends nothing to any hub, and `status` then shows `hub.url` as `"off"` |
 
 **Writing the two campaign texts**: each buyer shape has a fill-in customer description in the
 repo, `templates/<shape>/description.txt` for `person`, `company`, `channel` and `public`
@@ -133,7 +133,7 @@ exports — the row carries the person, the company and the reason with a blank 
 | Flag | What it does |
 |------|--------------|
 | `--new` | Print only the rows *this run* produced, instead of every lead in the store. Use this when you are reading stdout into your own context rather than into a file. |
-| `--json` | The rows as JSON Lines on stdout (the full record, `profile_text` included); the run's metadata — goal, outcome, `next_action` — as one JSON object on stderr, and nothing else there unless `--debug` is given, which keeps the log lines beside it (each object on a line of its own, starting `{`). Prefer it when you are going to parse. |
+| `--json` | The rows as JSON Lines on stdout (the full record, `profile_text` included); the run's metadata — goal, outcome, `next_action` — as one JSON object on stderr, followed by the `{"error": …}` object when the run fell short, and nothing else there unless `--debug` is given, which keeps the log lines beside it (each object on a line of its own, starting `{`). Prefer it when you are going to parse. |
 | `--batch` | Hold everything until the job ends, then print every lead once — the old, pre-streaming shape. Output is progressive *by default* now (see below); reach for `--batch` only if whatever you are piping into cannot handle a stream — a strict single-document JSON parser, for instance. Not something you need for reading into your own context — that is what `--new` is for. |
 | `--debug` | Show the discovery walk's reasoning on stderr. For diagnosing a run that finds nothing. Shorthand for `--log-level debug`. |
 | `--log-level LEVEL` | `debug`, `info` (default), `warning` or `error` for the stderr log. |
@@ -224,7 +224,7 @@ email, first_name, last_name, company, title, website, linkedin_url, reason, lea
   distinguishes these rows from a list bought anywhere else.
 - **There is no score column, on purpose.** The model's confidence is a spend gate for the paid
   lookup, not a quality signal — do not go looking for one, and do not synthesise one.
-- `lead_id` is the stable key for dedupe across exports. `qualified_at` is when the verdict landed.
+- `lead_id` is the stable key for dedupe across exports of one store; two stores (`--db`) number their leads independently, so across stores dedupe on `linkedin_url`. `qualified_at` is when the verdict landed.
 - **`first_name`/`last_name` are blank unless an address was bought** — they come from the paid
   lookup's own response and are never split in-house. `full_name` is always there; use it when
   naming a person to the user.
@@ -248,10 +248,11 @@ per line on stdout, carrying every CSV column plus `profile_text` — the raw fi
 qualifier judged on, which is what a sender writes a message from — `source_fields` (the title,
 state, country and company tags, each under its Lead Finder name; `{}` when the store has none)
 and `employees_min`/`employees_max` (the employer's LinkedIn size band, null when unreported).
-The run's own metadata is one JSON object on stderr:
+The run's own metadata is one JSON object on stderr, and a run that fell short writes the `{"error": …}`
+object on the line after it, so read stderr line by line:
 
 ```bash
-outfind find 10 --json > leads.jsonl 2> run.json
+outfind find 10 --json > leads.jsonl 2> run.jsonl
 outfind find 10 --json | jq -r '.email'          # the records
 ```
 

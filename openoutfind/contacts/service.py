@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 # Upstream's hub, run by upstream's maintainer, used when `OPENOUTFIND_HUB_URL` is blank.
 DEFAULT_HUB_URL = "https://hub.openoutreach.app"
+# The fork's off switch: `OPENOUTFIND_HUB_URL=off` and no call reaches any hub, whatever
+# operator email or token the install holds. Without it the only thing keeping an install
+# quiet is the absence of an email, and setting one later would start sharing every page.
+HUB_OFF = "off"
 _TIMEOUT_S = 30
 
 # Plain http is allowed only to this machine: the bearer token and the operator's email
@@ -58,6 +62,12 @@ ORIGIN_PROFILE_INFO = "profile_info"  # 1st-degree contact-info overlay
 # a compact fast path for the vendors this client ships, never the gate on legibility.
 
 
+def hub_enabled(config: SiteConfig | None = None) -> bool:
+    """Whether this run may talk to a hub at all — ``False`` under ``OPENOUTFIND_HUB_URL=off``."""
+    config = config or SiteConfig.load()
+    return config.hub_url.strip().lower() != HUB_OFF
+
+
 def token_in_hand(config: SiteConfig, *, mint: bool = True) -> str:
     """This run's hub token — the one it was given, or the one it registered for.
 
@@ -71,6 +81,8 @@ def token_in_hand(config: SiteConfig, *, mint: bool = True) -> str:
     """
     global _minted_token
 
+    if not hub_enabled(config):
+        return ""
     if config.contacts_api_token:
         return config.contacts_api_token
     if _minted_token is None and mint:
@@ -83,7 +95,7 @@ def resolve(lead) -> str | None:
     outage all return ``None``, so the caller falls back to BetterContact."""
     config = SiteConfig.load()
     token = token_in_hand(config)
-    if not token:
+    if not token or not hub_enabled(config):
         return None
     try:
         resp = requests.get(
@@ -375,7 +387,12 @@ def _send(path: str, body: dict, lead=None,
     ``lead`` is the record's subject when there is one. A register that carries no
     record has none, and must not be narrated as a contribution — it gave nothing,
     and the hub may answer it without a ``credits`` field at all.
+
+    The one place every POST passes, so ``OPENOUTFIND_HUB_URL=off`` is held here too —
+    ``_register``'s mint and ``hub_balance`` included — whatever a caller checked first.
     """
+    if not hub_enabled():
+        return None
     try:
         resp = requests.post(_endpoint(path), json=body,
                              headers=headers or _headers(), timeout=_TIMEOUT_S)
@@ -393,7 +410,8 @@ def _send(path: str, body: dict, lead=None,
 
 
 def hub_url(config: SiteConfig | None = None) -> str:
-    """The hub this run talks to: `OPENOUTFIND_HUB_URL`, or upstream's when blank.
+    """The hub this run talks to: `OPENOUTFIND_HUB_URL`, upstream's when blank, or
+    ``"off"`` when the variable switches the hub off (nothing is sent anywhere then).
 
     A set value must be an https URL (a path prefix is kept, a trailing ``/`` dropped),
     or http to this machine; anything else is ``bad_config`` rather than a quiet fallback
@@ -403,6 +421,8 @@ def hub_url(config: SiteConfig | None = None) -> str:
     value = config.hub_url
     if not value:
         return DEFAULT_HUB_URL
+    if not hub_enabled(config):
+        return HUB_OFF
 
     parts = urlsplit(value)
     secure = parts.scheme == "https" and parts.hostname
@@ -411,7 +431,8 @@ def hub_url(config: SiteConfig | None = None) -> str:
         raise OpenOutFindError(
             ErrorType.BAD_CONFIG,
             f"{variable_for('hub_url')}={value!r} — set an https URL (http only for "
-            "localhost), with no query, or leave it unset for the default hub.",
+            "localhost), with no query, 'off' to share nothing, or leave it unset for "
+            "the default hub.",
         )
     return value.rstrip("/")
 

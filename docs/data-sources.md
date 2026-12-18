@@ -4,7 +4,7 @@ OpenOutFind uses an outside data source for two different jobs:
 
 | Job | Provider today | How tightly the code is bound to it |
 |:----|:---------------|:------------------------------------|
-| **Discovery**: find people who match the ICP | BetterContact **Lead Finder** (free) | Tightly. `openoutfind/discovery.py` and the walk are written against Lead Finder's field names and how it matches text. There is no interface to swap it behind. |
+| **Discovery**: find people who match the ICP | BetterContact **Lead Finder** (billed per lead returned: see *How a search is run*) | Tightly. `openoutfind/discovery.py` and the walk are written against Lead Finder's field names and how it matches text. There is no interface to swap it behind. |
 | **Email finder**: turn a qualified lead into a work address | BetterContact (default) or Apollo (paid, one credit per verified hit) | Loosely. It sits behind a seven-name seam in `openoutfind/enrichment/provider.py`, and a new finder is one module. |
 
 This page lists the data each job reads, so another contact or data source can be checked
@@ -87,6 +87,81 @@ The search also needs:
 The comment block above `SEARCH_FIELDS` in `discovery.py` records the measurements behind this
 table, including which other Lead Finder filters were tried and left out.
 
+### The values the filters take
+
+`Terms.to_filters` sends each filter as `{"include": [one value]}`, with `"exact_match": false` on
+the title and the tag so a word matches inside a longer value. The values have to be in the form
+the index matches:
+
+- **Seniority** is a closed list of 12: `owner`, `founder`, `c_suite`, `partner`, `vp`, `head`,
+  `director`, `manager`, `senior`, `mid-level`, `entry`, `intern` (`discovery.Seniority`, a
+  `Literal`, so the LLM cannot write another). Rows must report `contact_seniority` in the same
+  words, because the local match (`Terms.matches`) compares the two for equality.
+- **Places** are matched in title case but reported in sentence case (`United states` comes back,
+  `United States` has to go in, and `United kingdom` counts 0). `discovery.as_place` converts
+  them, and keeps `and`, `of` and `the` lowercase inside a name (`Bosnia And Herzegovina` also
+  counts 0).
+- **Countries** are a closed, case-sensitive list of 209 names (BetterContact's taxonomy page,
+  read 2026-12-18); a value with a comma goes to an address parser instead. All 54 African
+  countries are on it, under spellings that differ from common use: `Côte d'Ivoire` (accent,
+  lowercase *d*), `Congo` and `Democratic Republic of the Congo`, `Eswatini`, `Cabo Verde`,
+  `Gambia`, `Sao Tome and Principe` (no accents) and `Tanzania`. The list is
+  `discovery.COUNTRIES` (less `Other` and the comma-holding Bonaire): the written population's
+  country must be on it, matched without case or accents, and `terms.place_of` sends the list's
+  spelling. Until 2026-12-18 the country was title-cased instead, which sent `Côte D'Ivoire`, and
+  in composed searches `Guinea-bissau`, `Timor-leste` and three more names that count 0.
+  [integration-evaluation.md](integration-evaluation.md) has the 54 African values.
+
+An unknown value is the dangerous case. Lead Finder does not reject it: it returns an empty page
+with a count of 0, so the walk marks the search dead (see below), and every search holding the
+same terms with it. A source built to replace it should reject an unknown value loudly instead.
+
+### How a search is run
+
+The call is asynchronous (`bettercontact.search_and_poll`):
+
+1. `POST` to `/api/v2/lead_finder/async` with `{"filters", "limit", "offset"}`. The answer
+   carries a `request_id` (or `id`).
+2. `GET …/{request_id}`: the first poll after the store's measured ready time, then once a second,
+   until `status` is `"terminated"`.
+3. The finished body is `{"leads": [rows], "summary": {"leads_found": N}}`.
+
+The time from the submit to the ready poll is recorded (`meter.SEARCH_READY_SECONDS`) and becomes
+part of what a search costs in the judge-or-search decision. A synchronous source fits this as
+it is: it would just record a short ready time.
+
+Every request passes a per-process budget of 15 a minute (`bettercontact.REQUESTS_PER_MINUTE`), a
+share of the key's 100 a minute. The key rides in `X-API-Key`.
+
+**A search is not free.** BetterContact's API docs (read 2026-12-18) bill Lead Finder 0.1 credit
+per lead returned, each page billed on its own, and nothing for a search that matches nobody. The
+finished body also carries `credits_consumed` and `credits_left`, which the code does not read.
+An account with no plan gets 10 searches of at most 25 leads, counted on every call, and then the
+422 that `bettercontact._QUOTA_SPENT` reads as `provider_out_of_credits`. A balance under 0.1 is a
+402, and a poll that answers 404 can mean the search was dropped for lack of credit (the code
+reads that as `provider_rejected`). None of this was measured here: the account checked on
+2026-12-18 had no plan and its free searches were spent. The code still prices a search at its
+time alone (`core/ml/calibration.py:search_cost`), and `credit_balance()` floors the balance to a
+whole number, so a 0.1-credit charge does not show in `status`.
+
+### What an answer means
+
+The walk reads each outcome as a fact about the search, so a replacement has to give the same
+answers in the same cases:
+
+| The source answers | The walk reads it as |
+|:-------------------|:---------------------|
+| Rows, with a count at offset 0 | A page. The count is trusted **only at offset 0**: past the end of a result set Lead Finder reports 0 |
+| An empty page 1 and a count of 0 | Nobody matches. The search is **dead**, and so is every search holding all its terms (`Terms.holds_all_of`). The source must give a true 0 here and nothing else |
+| An empty page and a count above 0 | A transport glitch. Nothing is recorded and the search can be fired again |
+| An empty page, a page at or past the count, or page 50 | The bottom of that search. It is not paged again |
+| 401 | `provider_auth`. The run ends |
+| 402, or a 4xx whose body says the quota or plan is used up (`bettercontact._QUOTA_SPENT`; Lead Finder sends a 422 for this) | `provider_out_of_credits`. The run ends. Reading it as a refused search would mark every search dead |
+| Any other 4xx | `provider_rejected`. That one search is dead |
+| 429 | Retried with backoff (`bettercontact._RETRY`); `provider_rate_limited` once the retries run out |
+| A redirect | Refused, so the key is not sent to another host |
+| A network failure or 5xx | An outage. Nothing is recorded |
+
 ### What each result row must carry
 
 | Purpose | Fields |
@@ -104,6 +179,20 @@ dropped (`is_live_profile`). The other text fields are short categories.
 
 Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be re-embedded.
 
+### The shape of the row values
+
+- `company_keywords` is a **list** of tags, one per item. The local match needs the tags apart,
+  because a tag filter matches a phrase inside one tag. `source_fields_for` stores them joined
+  with `", "`, and the matcher splits them again.
+- `contact_headline` must hold at least one letter, or the row is dropped (`is_live_profile`).
+- The employer is filed under `company_domain`, lowercased, or `name:<company_name>`, lowercased,
+  when there is no domain (`company_key_for`). `OPENOUTFIND_MAX_PER_COMPANY` counts fits by that
+  key, and a placeholder name such as "Self employed" is no employer at all
+  (`crm/models/company.py:PLACEHOLDER_NAMES`).
+- `contact_location_country` on each row is also a **compliance gate**: a person whose own country
+  is in the EEA, the UK or Switzerland is never shared with the hub, whatever country the page was
+  searched in (`geo.names_eea_country`). A source that leaves it blank changes what is shared.
+
 ## 3. Assumptions a new source would break
 
 - **Text matching.** The walk counts which stored people a search would return, without asking
@@ -118,14 +207,27 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
   and `company_keywords` are left out of the embedding and out of what is shared about a person.
   A source with accurate company data would not hurt anything, but those exclusions would no
   longer be needed.
+- **Numbers tuned to Lead Finder.** The page size of 200 and the 50-page limit
+  (`core/models.py:PAGE_SIZE`, `LAST_PAGE`) come from Lead Finder's 250-row refusal and its
+  index's 10,000-row reach. The request budget is a share of BetterContact's rate limit. The
+  keyword-count prompts (`keyword_guess.COUNTS_MEAN`) tell the LLM the market is everyone on
+  LinkedIn in the customer's country, because that is what a Lead Finder search counts. A source
+  covering a different population needs that wording changed, or the walk's prior is wrong.
 
 ## 4. Swapping a source
 
 - **Only the email finder:** write one module that takes a LinkedIn URL and returns an email, a
   verification status and, ideally, first and last name, and wire it in as above.
 - **Discovery:** the cheapest route is an adapter that answers `discovery.search` in Lead
-  Finder's shape: it takes the four filters and the headcount band, returns rows under the field
-  names above, pages by `limit`/`offset`, and reports a total count. Then the walk, the
-  qualifier and the export run unchanged. Without a total count, or without the four filter
+  Finder's shape: it takes the four filters and the headcount band in the values above, matches
+  text the way section 3 describes, returns rows under the field names and value shapes above,
+  pages by `limit`/`offset`, reports a total count at offset 0, and answers empty pages and
+  refusals as the table in *What an answer means* expects. Then the walk, the qualifier and the
+  export run unchanged. Without a total count, or without the four filter
   types, the search model in `walk.py`, `compose.py` and `belief.py` needs reworking, not just
   the client.
+- **Whatever the source, its pages go to the hub.** `discover.harvest` gives every page to the
+  hub (`share_profiles`, `share_companies`) whenever a hub token is in hand, with no check on
+  where the rows came from. A new source needs a switch of its own, off unless its terms allow
+  sharing, as a finder has `CONTRIBUTES`. [integration-evaluation.md](integration-evaluation.md)
+  sketches a discovery seam.

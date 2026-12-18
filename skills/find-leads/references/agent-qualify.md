@@ -132,6 +132,9 @@ different titles, different kinds of company, some broad and some narrow. Write 
 - **`seniority`**: one of the allowed values, or `null`. Don't repeat a title word as the
   seniority (`founder` with seniority `founder`): it is one keyword counted twice.
 
+`country` is the market country as Lead Finder's country list spells it (`United States`,
+`Côte d'Ivoire`, `Democratic Republic of the Congo`); case and accents do not matter, but a name
+the list does not hold (`Ivory Coast`, `USA`) is `bad_config`, since a search on it finds nobody.
 `country_code` is the market's ISO-3166-1 alpha-2 code (`us`, `gb`; `uk` is read as `gb`) and must
 name the same country as `country`. Anything else is `bad_config`, because the code decides whether
 the store's people may be shared with the contacts hub.

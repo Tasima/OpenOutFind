@@ -132,6 +132,16 @@ class TestAGivenRunIsReady:
 
         readiness.check_ready()
 
+    def test_the_hub_can_be_switched_off(self, ready, configure, caplog):
+        import logging
+
+        configure(**{**READY, "hub_url": "off"})
+
+        with caplog.at_level(logging.INFO):
+            readiness.check_ready()
+
+        assert "contacts store: off" in caplog.text
+
     def test_the_uk_is_accepted_as_an_operator_country(self, ready, configure):
         configure(**{**READY, "operator_country_code": "UK"})
 

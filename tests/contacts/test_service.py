@@ -717,3 +717,56 @@ class TestHubUrl:
 
         assert exc.value.error_type == ErrorType.BAD_CONFIG
         assert "OPENOUTFIND_HUB_URL" in str(exc.value)
+
+
+# ── the off switch ───────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+class TestHubOff:
+    """``OPENOUTFIND_HUB_URL=off`` sends nothing, whatever email or token the install holds.
+
+    The autouse ``_operator`` fixture gives the operator an email, so every path that
+    would mint a token from it is live here; ``_no_request`` fails the test on any call.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _off(self, configure):
+        configure(contacts_api_token="tok", operator_country_code="us", hub_url=" OFF ")
+
+    @pytest.fixture
+    def _no_request(self):
+        boom = AssertionError("a request reached the hub with the hub switched off")
+        with patch.object(service.requests, "post", side_effect=boom) as post, \
+                patch.object(service.requests, "get", side_effect=boom) as get:
+            yield
+        post.assert_not_called()
+        get.assert_not_called()
+
+    def test_hub_url_names_it_off_and_does_not_raise(self):
+        assert service.hub_url() == service.HUB_OFF
+        assert not service.hub_enabled()
+
+    def test_no_token_is_in_hand_even_one_given(self, _no_request):
+        assert service.token_in_hand(service.SiteConfig.load()) == ""
+        assert not service.register_operator()
+
+    def test_no_page_is_shared(self, _no_request):
+        service.share_profiles([_lead_finder_row()], "us", {})
+        service.share_companies([_company_row()], "us", {})
+
+    @pytest.mark.parametrize("token", ["tok", ""])
+    def test_no_address_is_contributed_nor_a_token_minted_with_one(
+            self, configure, _no_request, token):
+        configure(contacts_api_token=token)
+        lead = LeadFactory(profile_url="jane-doe", country_code="us")
+
+        service.contribute(lead, ["jane@acme.com"], service.ORIGIN_BETTERCONTACT)
+
+        assert service._minted_token in (None, "")
+
+    def test_no_lead_is_resolved(self, _no_request):
+        assert service.resolve(LeadFactory(profile_url="jane-doe")) is None
+
+    def test_the_balance_is_unknown_without_asking(self, _no_request):
+        assert service.hub_balance() == {"balance": None, "known": False}
