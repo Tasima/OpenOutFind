@@ -4,7 +4,7 @@ OpenOutFind uses an outside data source for two different jobs:
 
 | Job | Provider today | How tightly the code is bound to it |
 |:----|:---------------|:------------------------------------|
-| **Discovery**: find people who match the ICP | BetterContact **Lead Finder** (free) | Tightly. `openoutfind/discovery.py` and the walk are written against Lead Finder's field names and how it matches text. There is no interface to swap it behind. |
+| **Discovery**: find people who match the ICP | BetterContact **Lead Finder** (billed per lead returned: see *How a search is run*) | Tightly. `openoutfind/discovery.py` and the walk are written against Lead Finder's field names and how it matches text. There is no interface to swap it behind. |
 | **Email finder**: turn a qualified lead into a work address | BetterContact (default) or Apollo (paid, one credit per verified hit) | Loosely. It sits behind a seven-name seam in `openoutfind/enrichment/provider.py`, and a new finder is one module. |
 
 This page lists the data each job reads, so another contact or data source can be checked
@@ -101,6 +101,14 @@ the index matches:
   `United States` has to go in, and `United kingdom` counts 0). `discovery.as_place` converts
   them, and keeps `and`, `of` and `the` lowercase inside a name (`Bosnia And Herzegovina` also
   counts 0).
+- **Countries** are a closed, case-sensitive list of 209 names (BetterContact's taxonomy page,
+  read 2026-12-18); a value with a comma goes to an address parser instead. All 54 African
+  countries are on it, under spellings that differ from common use: `Côte d'Ivoire` (accent,
+  lowercase *d*), `Congo` and `Democratic Republic of the Congo`, `Eswatini`, `Cabo Verde`,
+  `Gambia`, `Sao Tome and Principe` (no accents) and `Tanzania`. `as_place` title-cases every
+  word, so it sends `Côte D'Ivoire`, and a composed search, re-cased from a lowercased copy, sends
+  `Guinea-bissau`. Both are off the list. [integration-evaluation.md](integration-evaluation.md)
+  has the 54 values.
 
 An unknown value is the dangerous case. Lead Finder does not reject it: it returns an empty page
 with a count of 0, so the walk marks the search dead (see below), and every search holding the
@@ -122,6 +130,17 @@ it is: it would just record a short ready time.
 
 Every request passes a per-process budget of 15 a minute (`bettercontact.REQUESTS_PER_MINUTE`), a
 share of the key's 100 a minute. The key rides in `X-API-Key`.
+
+**A search is not free.** BetterContact's API docs (read 2026-12-18) bill Lead Finder 0.1 credit
+per lead returned, each page billed on its own, and nothing for a search that matches nobody. The
+finished body also carries `credits_consumed` and `credits_left`, which the code does not read.
+An account with no plan gets 10 searches of at most 25 leads, counted on every call, and then the
+422 that `bettercontact._QUOTA_SPENT` reads as `provider_out_of_credits`. A balance under 0.1 is a
+402, and a poll that answers 404 can mean the search was dropped for lack of credit (the code
+reads that as `provider_rejected`). None of this was measured here: the account checked on
+2026-12-18 had no plan and its free searches were spent. The code still prices a search at its
+time alone (`core/ml/calibration.py:search_cost`), and `credit_balance()` floors the balance to a
+whole number, so a 0.1-credit charge does not show in `status`.
 
 ### What an answer means
 
@@ -205,3 +224,8 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
   export run unchanged. Without a total count, or without the four filter
   types, the search model in `walk.py`, `compose.py` and `belief.py` needs reworking, not just
   the client.
+- **Whatever the source, its pages go to the hub.** `discover.harvest` gives every page to the
+  hub (`share_profiles`, `share_companies`) whenever a hub token is in hand, with no check on
+  where the rows came from. A new source needs a switch of its own, off unless its terms allow
+  sharing, as a finder has `CONTRIBUTES`. [integration-evaluation.md](integration-evaluation.md)
+  sketches a discovery seam.

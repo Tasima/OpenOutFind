@@ -138,7 +138,8 @@ correct by construction: the newest file supersedes every earlier one, and a lea
 resolved since last time comes back with it filled in. It is one file you overwrite, not a batch per
 run. `--new` narrows to what this run produced — the escape hatch for a caller reading stdout into a
 context window rather than into a file — and `--json` emits the rows as JSON Lines, one record per
-line, with the goal, the outcome and the next action as one JSON object on stderr.
+line, with the goal, the outcome and the next action as one JSON object on stderr, and the
+`{"error": …}` object on the line after it when the run fell short.
 
 **The run ends with the one thing to do next, and it derives none of it.** `_report` reads
 `build_status()["next_action"]` and renders it with `status.render_next_action` — on stderr beside the
@@ -922,7 +923,8 @@ contacted twice unless the operator enables it — say so in every adapter's doc
 
   `--json` is **JSON Lines** (`write_json_lines`): one record per line and nothing else on stdout,
   with the run's metadata (`goal`, `produced`, `reached`, `stopped_because`, `detail`,
-  `next_action`, `rows`, and `labels` when `--labels` was given) as one JSON object on **stderr** — so one rule serves both formats,
+  `next_action`, `rows`, and `labels` when `--labels` was given) as one JSON object on **stderr**, followed by the
+  `{"error": …}` object when the run fell short (a failure before the job writes that object alone) — so one rule serves both formats,
   *stdout is records, stderr is narration*. Line-delimited because **a truncated stream stays
   usable**: one big object that stops halfway is a parse error and the whole batch is lost, where
   a line-delimited one has already delivered every complete record before the break, and the rest
