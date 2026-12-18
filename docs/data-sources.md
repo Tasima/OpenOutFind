@@ -105,10 +105,12 @@ the index matches:
   read 2026-12-18); a value with a comma goes to an address parser instead. All 54 African
   countries are on it, under spellings that differ from common use: `Côte d'Ivoire` (accent,
   lowercase *d*), `Congo` and `Democratic Republic of the Congo`, `Eswatini`, `Cabo Verde`,
-  `Gambia`, `Sao Tome and Principe` (no accents) and `Tanzania`. `as_place` title-cases every
-  word, so it sends `Côte D'Ivoire`, and a composed search, re-cased from a lowercased copy, sends
-  `Guinea-bissau`. Both are off the list. [integration-evaluation.md](integration-evaluation.md)
-  has the 54 values.
+  `Gambia`, `Sao Tome and Principe` (no accents) and `Tanzania`. The list is
+  `discovery.COUNTRIES` (less `Other` and the comma-holding Bonaire): the written population's
+  country must be on it, matched without case or accents, and `terms.place_of` sends the list's
+  spelling. Until 2026-12-18 the country was title-cased instead, which sent `Côte D'Ivoire`, and
+  in composed searches `Guinea-bissau`, `Timor-leste` and three more names that count 0.
+  [integration-evaluation.md](integration-evaluation.md) has the 54 African values.
 
 An unknown value is the dangerous case. Lead Finder does not reject it: it returns an empty page
 with a count of 0, so the walk marks the search dead (see below), and every search holding the

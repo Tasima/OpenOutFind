@@ -40,7 +40,8 @@ from termcolor import colored
 from openoutfind.core.conf import PROMPTS_DIR, WALK_CONFIG
 from openoutfind.core.errors import LLMUnavailable
 from openoutfind.core.geo import is_eea_located, names_eea_country, normalize_country_code
-from openoutfind.discovery import LEAD_SENIORITIES, Seniority
+from openoutfind.discovery import (LEAD_SENIORITIES, Seniority, closest_countries,
+                                   country_name)
 
 logger = logging.getLogger(__name__)
 
@@ -86,12 +87,28 @@ class InitialPopulation(BaseModel):
 
     searches: list[WrittenSearch] = Field(min_length=POPULATION_SIZE,
                                           max_length=POPULATION_SIZE)
-    country: str = Field(description="The market country by its real name — "
-                                     "'United States'. Never a region.")
+    country: str = Field(description="The market country, spelt as Lead Finder's country "
+                                     "list spells it — 'United States', \"Côte d'Ivoire\", "
+                                     "'Democratic Republic of the Congo'. Never a region.")
     country_code: str = Field(default="", description="The market's ISO-3166-1 alpha-2 "
                                                       "code, lowercase — 'us'.")
     headcount_min: int = 1
     headcount_max: int = 10000
+
+    # The country is what every search is filtered on, and Lead Finder matches it against
+    # a closed list, exactly: a name off it (``Ivory Coast``, ``USA``) counts 0 and the
+    # walk reads every search on it as dead. So it must be one the list holds, and is
+    # stored in the list's own spelling.
+    @field_validator("country")
+    @classmethod
+    def _listed_country(cls, value: str) -> str:
+        name = country_name(value)
+        if name is None:
+            closest = closest_countries(value)
+            hint = f"; closest: {', '.join(closest)}" if closest else ""
+            raise ValueError(f"{value!r} is not a country Lead Finder lists — use the list's own "
+                             f"name for it{hint}")
+        return name
 
     # The code is what the EEA/UK/CH gate reads (``contacts.service``), and the country
     # name is what is searched: written separately, they used to disagree silently —

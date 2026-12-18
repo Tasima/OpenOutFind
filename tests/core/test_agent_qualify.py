@@ -139,6 +139,30 @@ class TestWritingThePopulation:
             {**answer, "country": "United Kingdom", "country_code": "UK"})
         assert parsed.country_code == "gb"
 
+    @pytest.mark.parametrize("country", ["Ivory Coast", "USA", "DR Congo"])
+    def test_a_country_lead_finder_does_not_list_is_not_an_answer(self, country):
+        """Off the list a country counts 0 and every search on it dies, so it is refused."""
+        from pydantic import ValidationError
+
+        answer = _population_answer().model_dump()
+        with pytest.raises(ValidationError, match="not a country Lead Finder lists"):
+            type(_population_answer()).model_validate(
+                {**answer, "country": country, "country_code": ""})
+
+    def test_a_near_spelling_is_refused_with_the_listed_name(self):
+        from pydantic import ValidationError
+
+        answer = _population_answer().model_dump()
+        with pytest.raises(ValidationError, match="closest: Timor-Leste"):
+            type(_population_answer()).model_validate(
+                {**answer, "country": "Timor Leste", "country_code": "tl"})
+
+    def test_the_country_is_stored_in_the_lists_spelling(self):
+        answer = _population_answer().model_dump()
+        parsed = type(_population_answer()).model_validate(
+            {**answer, "country": "cote d\u2019ivoire", "country_code": "ci"})
+        assert parsed.country == "Côte d'Ivoire"
+
     def test_without_agent_mode_the_llm_writes_the_searches(self, site_config):
         from openoutfind.core.models import Search
         from openoutfind.core.pipeline.icp import InitialPopulation, write_initial_population

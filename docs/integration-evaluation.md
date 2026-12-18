@@ -30,8 +30,10 @@ prediction.
   - It publishes no coverage figures for Africa or any African country (verified).
   - The only ceiling available is LinkedIn membership: for example Zimbabwe 1.40M, Egypt 20.0M and
     South Africa 19.0M in late 2026.
-  - The fork's own place casing breaks two countries: `Côte d'Ivoire` always, and `Guinea-Bissau` in
-    later rounds (verified by running it).
+  - The fork's own place casing broke two African countries: `Côte d'Ivoire` always, and
+    `Guinea-Bissau` in later rounds (verified by running it). It broke four more outside Africa.
+    **Fixed 2026-12-18**: the country is now checked against the list and sent as the list spells
+    it (FORK.md change 21).
   - A count probe was not run: the account is free (50.0 credits, the signup gift) and its 10 free
     Lead Finder searches were used up on 2026-12-15.
 - **Lead Finder is no longer free.** BetterContact's API docs charge **0.1 credit per lead
@@ -223,18 +225,23 @@ Not tested: `find()`, which needs an LLM key and spends Lead Finder credits.
 - **Third-party reviews**, mostly from competitors, say coverage is strongest in the US, the UK and
   Western Europe. None measures Africa.
 
-### What the fork sends
+### What the fork sent, until 2026-12-18
+
+**Fixed in FORK.md change 21.** `discovery.COUNTRIES` holds the list. `place_of` sends its spelling,
+and the initial population refuses a country the list lacks, naming the closest listed ones. What
+follows is what the fix replaced.
 
 The market country is not an environment variable. The LLM writes it into the initial population
 (or `--population` passes it), and `discovery.as_place` re-cases it before every search
 (`discovery.py:230-242`). Composed rounds re-derive it from a lowercased copy
-(`core/pipeline/terms.py:35`, `compose.py:70-72`). Run over all 54 names (verified, 2026-12-18):
+(`core/pipeline/terms.py:35`, `compose.py:70-72`). Run over all 209 names (verified, 2026-12-18):
 
 | Country | Written searches send | Composed searches send |
 |:--|:--|:--|
 | Côte d'Ivoire | `Côte D'Ivoire` | `Côte D'ivoire` |
 | Guinea-Bissau | `Guinea-Bissau` (correct) | `Guinea-bissau` |
-| The other 52 | unchanged | unchanged |
+| Timor-Leste, U.S. Outlying Islands, Cocos (Keeling) Islands, Heard and McDonald Islands | correct | `Timor-leste`, `U.s. Outlying Islands`, `Cocos (keeling) Islands`, `Heard and Mcdonald Islands` |
+| The other 52 African and 149 other names | unchanged | unchanged |
 
 - A wrong spelling counts 0. The walk marks the search dead, and with it every search holding the
   same terms (`docs/data-sources.md`, *What an answer means*).
@@ -242,8 +249,9 @@ The market country is not an environment variable. The LLM writes it into the in
 - The INFO log shows each search's filters and its 0 leads, but the line saying the search is dead
   is DEBUG only (`core/pipeline/walk.py:149-167`), and nothing names the misspelling. The run ends
   `goal_unreached`.
-- The same happens when the LLM writes a variant above, such as `Ivory Coast` or `DR Congo`. Only
-  the country *code* is validated (`core/pipeline/icp.py:100-114`).
+- The same happened when the LLM wrote a variant above, such as `Ivory Coast` or `DR Congo`: only
+  the country *code* was validated. Now the name is refused too, and the model is asked again
+  (`--population` is `bad_config`).
 
 Two more things hold for every African market (verified from code, untested on African rows):
 
@@ -298,7 +306,7 @@ sources:
 | Botswana | 510K | D26 | | Sao Tome and Principe | 15K | WPR |
 | Namibia | 500K | D26 | | Eritrea | 12K | WPR |
 
-⚠ marks the two countries the fork misspells (see above).
+⚠ marks the two countries the fork misspelt until 2026-12-18 (see above).
 
 Three things push the reachable number below these figures:
 
@@ -487,7 +495,7 @@ would also be shared with the hub by `harvest`.
 | 14 | Lead Finder is a paid licensed provider; search is free | **Wrong on cost** | 0.1 credit per lead returned (BetterContact docs, 2026-12-18); free accounts get 10 searches. The LLM is also used for the brief, the population, keyword guesses and a ping on every run |
 | 15 | Emails go to the hub, only with `--emails` | **Wrong** | Every discovery page goes to the hub with any hub token, without `--emails` |
 | 16 | Licence: Apache 2.0, a fork says GPLv3 | Correct | This fork is Apache-2.0 (`LICENCE.md`, `pyproject.toml:18`, FORK.md rule 5) |
-| 17 | Which countries BetterContact covers: unknown | Partly answered | All 54 African countries are accepted, two are misspelt by the fork, and people per country is unmeasured |
+| 17 | Which countries BetterContact covers: unknown | Partly answered | All 54 African countries are accepted; two were misspelt by the fork (fixed in change 21); people per country is unmeasured |
 | 18 | `outfind check` spends nothing | Partly | No credits or searches, but one LLM ping (retried up to 3 times), a migrated DB, the operator row, and hub registration if an email is set |
 | 19 | `find 3 --json` without `--emails` buys no addresses | Partly | True, but it spends credits and LLM tokens, may share pages with the hub, and prints the whole store without `--new` |
 | 20 | Option 3 is a second venv, called by full path | Correct, with caveats | Use `<venv>\Scripts\outfind.exe` on Windows, strip `DJANGO_SETTINGS_MODULE`, and pass `--db` |
@@ -503,9 +511,8 @@ Two more:
 
 ## Follow-ups (not done here)
 
-1. **Validate the country against BetterContact's taxonomy** instead of title-casing it
-   (`discovery.as_place`, `core/pipeline/icp.py`). That fixes Côte d'Ivoire and Guinea-Bissau, and
-   refuses `Ivory Coast` or `DR Congo` before a search dies on them.
+1. ~~**Validate the country against BetterContact's taxonomy**~~ Done 2026-12-18 (FORK.md
+   change 21).
 2. **Lead Finder billing.** The cost model prices a search at time alone
    (`core/ml/calibration.py:221-227`). README, ARCHITECTURE.md, CLAUDE.md, `docs/configuration.md` and
    `core/config.py:88` all say discovery is free. Whether discovery spend becomes opt-in, like
