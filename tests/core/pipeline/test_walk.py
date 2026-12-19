@@ -205,6 +205,17 @@ class TestTakingPagesIn:
         assert (page.expected_count, page.expected_rate) == (6.0, 0.8)
         assert page.search.leads_found == 33
 
+    def test_a_search_found_dead_is_said_at_info_with_its_place(self, site, caplog):
+        """A misspelt state matches nobody; the line that says so is the only trace."""
+        arm = Arm(Terms.written(title="founder", place="Kalifornia, United States"), 1, "swap")
+        with caplog.at_level("INFO", logger=walk.logger.name):
+            assert walk._take_in(arm, Fetched(LeadFinderPage([], 0), 1.0), 3) is None
+
+        dead = [r for r in caplog.records if "nobody matches" in r.getMessage()]
+        assert dead and dead[0].levelname == "INFO"
+        assert "Kalifornia, United States" in dead[0].getMessage()
+        assert arm.search.dead
+
     def test_the_credits_a_search_reports_are_metered(self, site):
         from openoutfind.core import meter
 

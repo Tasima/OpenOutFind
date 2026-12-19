@@ -162,9 +162,12 @@ def _take_in(arm, result, round_number: int):
             return None
         arm.search.dead = True
         arm.search.save(update_fields=["dead"])
-        logger.debug("%s", step_line("fetch", "nobody matches — the search is dead, and so "
-                                              "is any holding all its terms",
-                                     glyph="✗", color="yellow"))
+        # At INFO, naming the place: a state the provider does not spell that way matches
+        # nobody, and every search in it dies the same way — visible only here.
+        place = f" in “{arm.terms.place}”" if arm.terms.place else ""
+        logger.info("%s", step_line("fetch", f"nobody matches{place} — {arm} is dead, and so "
+                                             f"is any search holding all its terms",
+                                    glyph="✗", color="yellow"))
         return None
 
     if arm.number == 1:

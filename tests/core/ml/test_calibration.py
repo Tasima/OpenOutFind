@@ -212,6 +212,23 @@ def test_an_unpriced_model_is_billed_the_fallback():
         assert calibration.model_verdict_bill("openai:gpt-4o") == 0.004
 
 
+def test_the_free_tier_chain_is_billed_at_its_paid_rates():
+    with patch.dict(CAMPAIGN_CONFIG, {"verdict_input_tokens": 1_000_000,
+                                      "verdict_output_tokens": 1_000_000}):
+        assert calibration.model_verdict_bill("groq:openai/gpt-oss-120b") == pytest.approx(1.04)
+        assert calibration.model_verdict_bill("google:gemini-3.5-flash-lite") == pytest.approx(2.80)
+
+
+def test_an_unpriced_model_is_named_once(caplog):
+    calibration._UNPRICED_LOGGED.discard("openai:gpt-unlisted")
+    with caplog.at_level("INFO", logger=calibration.logger.name):
+        calibration.model_verdict_bill("openai:gpt-unlisted")
+        calibration.model_verdict_bill("openai:gpt-unlisted")
+
+    named = [r for r in caplog.records if "openai:gpt-unlisted" in r.getMessage()]
+    assert len(named) == 1 and named[0].levelname == "INFO"
+
+
 @pytest.mark.django_db
 def test_a_search_costs_only_its_time():
     with patch.dict(CAMPAIGN_CONFIG, {"run_hour_dollars": 36.0, "round_seconds": 70}):

@@ -181,6 +181,15 @@ WALK_CONFIG = {
 # the model name without its provider prefix. A dated id (`claude-haiku-4-5-20251001`)
 # matches its family by the longest key it starts with. Anthropic's first-party rates,
 # 2026-10-06; Haiku 5.5's apply to prompts under 100k tokens, which a verdict always is.
+#
+# The free-tier chain CONTRIBUTING.md runs on is listed at its **paid** rates, on purpose:
+# a free quota bills nothing until it runs out, and pricing a verdict at $0 would drop the
+# bar to the floor for a judge that costs money the moment the quota is spent. Groq's
+# `openai/gpt-oss-120b`: $0.33 / $0.71, read off console.groq.com/docs/model/openai/
+# gpt-oss-120b on 2026-12-19 (earlier listings said $0.15 / $0.60). Gemini 3.5 Flash-Lite:
+# $0.30 / $2.50 standard tier, as third-party listings of ai.google.dev quoted it on
+# 2026-12-19 — not read off Google's own page. A model missing here is charged
+# `verdict_dollars_model`, and `model_verdict_bill` says so once at INFO.
 MODEL_PRICES = {
     "claude-haiku-4-5": (1.00, 5.00),
     "claude-haiku-5-5": (0.10, 0.50),
@@ -191,6 +200,8 @@ MODEL_PRICES = {
     "claude-opus-5": (5.00, 25.00),
     "claude-opus-5-5": (4.00, 20.00),
     "claude-fable-5-1": (10.00, 50.00),
+    "openai/gpt-oss-120b": (0.33, 0.71),
+    "gemini-3.5-flash-lite": (0.30, 2.50),
 }
 
 

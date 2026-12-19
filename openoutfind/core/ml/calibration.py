@@ -70,6 +70,10 @@ from openoutfind.core.conf import CAMPAIGN_CONFIG
 
 logger = logging.getLogger(__name__)
 
+# The models ``model_verdict_bill`` has already said it cannot price, so the line is said
+# once a process rather than once a verdict.
+_UNPRICED_LOGGED: set[str] = set()
+
 # 0.1 wide up to 0.7, then 0.7–1.0 as one: the pool above 0.7 is a handful of leads.
 BAND_EDGES = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0)
 N_BANDS = len(BAND_EDGES) - 1
@@ -258,6 +262,11 @@ def model_verdict_bill(ai_model: str) -> float:
     name = ai_model.rpartition(":")[2]
     family = max((key for key in MODEL_PRICES if name.startswith(key)), key=len, default=None)
     if family is None:
+        if ai_model not in _UNPRICED_LOGGED:
+            _UNPRICED_LOGGED.add(ai_model)
+            logger.info("no price listed for %s — a verdict is charged $%g "
+                        "(verdict_dollars_model); add it to MODEL_PRICES", ai_model,
+                        CAMPAIGN_CONFIG["verdict_dollars_model"])
         return CAMPAIGN_CONFIG["verdict_dollars_model"]
     input_rate, output_rate = MODEL_PRICES[family]
     return (CAMPAIGN_CONFIG["verdict_input_tokens"] * input_rate
