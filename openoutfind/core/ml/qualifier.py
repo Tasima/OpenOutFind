@@ -209,7 +209,8 @@ class BayesianQualifier(GPBaldQualifier):
     # are left out, so a fresh one usually is and its lookalike tops the pool), and scores need only rank — ``store_snapshot.fit_rate_map`` turns them into fit
     # rates. Every verdict at 12% fits ranks only because the GP centres its labels
     # (``openoutlearn.qualifier.gpr_for``); uncentred, it fitted a flat score. 10 is a
-    # placeholder until a replay measures where balancing stops helping.
+    # placeholder until a replay measures where balancing stops helping: ``replay.py``
+    # sweeps it on a labelled store without editing this class.
     _BALANCE_UNTIL_POSITIVES = 10
 
     @property
