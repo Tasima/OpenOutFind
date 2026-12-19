@@ -144,8 +144,9 @@ def _take_in(arm, result, round_number: int):
                                                 f"{arm} not fired", glyph="⚠", color="red"))
         return None
 
-    fetched, ready = result
+    fetched, ready = result.page, result.ready_seconds
     meter.record(meter.SEARCH_READY_SECONDS, ready)
+    _meter_credits(result)
     logger.info("%s", query_header(arm.terms.to_filters(), (arm.number - 1) * PAGE_SIZE))
     found = f" · {fetched.leads_found:,} in the index" if fetched.leads_found else ""
     logger.info("%s", step_line("leadfinder", f"{len(fetched.leads)} leads{found} "
@@ -177,6 +178,23 @@ def _take_in(arm, result, round_number: int):
                                rows=len(fetched.leads), expected_count=arm.count or None,
                                expected_rate=arm.theta)
     return page, fetched.leads
+
+
+def _meter_credits(result) -> None:
+    """Record what the finished search says it was charged; log the balance it left.
+
+    The balance is logged, not metered: a mean of balances says nothing.
+    """
+    from openoutfind.core import meter
+
+    if result.credits_consumed is not None:
+        meter.record(meter.SEARCH_CREDITS, result.credits_consumed)
+        if result.page.leads:
+            meter.record(meter.SEARCH_CREDITS_PER_LEAD,
+                         result.credits_consumed / len(result.page.leads))
+    if result.credits_consumed is not None or result.credits_left is not None:
+        logger.debug("  credits: %s consumed, %s left", result.credits_consumed,
+                     result.credits_left)
 
 
 # ── one round ────────────────────────────────────────────────────────

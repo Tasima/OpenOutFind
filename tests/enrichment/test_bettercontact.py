@@ -104,8 +104,8 @@ class TestSubmit:
 
 # ── a 4xx is an answer, a 5xx an outage ───────────────────────────────
 
-class TestRefusals:
-    @pytest.mark.parametrize("status", [400, 404, 422])
+class TestAnswersAndOutages:
+    @pytest.mark.parametrize("status", [400, 422])
     def test_a_4xx_is_rejected_with_the_providers_reason(self, keyed, status):
         resp = _response({}, status_code=status)
         resp.text = '{"error":   "lead_location\n is invalid"}'
@@ -116,6 +116,66 @@ class TestRefusals:
         assert exc.value.error_type == ErrorType.PROVIDER_REJECTED
         assert f"HTTP {status}" in str(exc.value)
         assert '{"error": "lead_location is invalid"}' in str(exc.value)
+
+    def test_a_404_on_a_submit_is_rejected(self, keyed):
+        """Only a *poll* 404 is read against the balance; a submit the provider answers
+        with a 404 is still a refusal of the request."""
+        resp = _response({}, status_code=404)
+        resp.text = "not found"
+        with _patch_session(MagicMock(return_value=resp)), \
+                pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_REJECTED
+        assert exc.value.status == 404
+
+    @staticmethod
+    def _poll_404_then_account(account):
+        """A submit that is accepted, a poll that 404s, then ``account`` for the balance."""
+        post = MagicMock(return_value=_response({"request_id": "r1"}))
+        missing = _response({}, status_code=404)
+        missing.text = "not found"
+
+        def get(url, **kwargs):
+            if url == bettercontact._ACCOUNT_URL:
+                return account
+            return missing
+
+        return post, MagicMock(side_effect=get)
+
+    @pytest.mark.parametrize("left", ["0.05", "0", "0.0"])
+    def test_a_poll_404_with_no_balance_is_out_of_credits(self, keyed, left):
+        """A search dropped mid-poll because the wallet could not pay for its rows ends
+        the run — it must not kill the search and every superset of it for good."""
+        post, get = self._poll_404_then_account(_response({"credits_left": left}))
+        with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
+
+    def test_a_poll_404_with_a_balance_is_an_outage(self, keyed):
+        """With credits left it says nothing about the search: no trace, no dead search."""
+        post, get = self._poll_404_then_account(_response({"credits_left": "12.0"}))
+        with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
+        assert "12 credits left" in str(exc.value)
+
+    def test_a_poll_404_with_an_unreadable_balance_is_an_outage(self, keyed):
+        post, get = self._poll_404_then_account(_response({}, status_code=500,
+                                                          error=requests.HTTPError("500")))
+        with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
+
+    def test_a_poll_404_reading_a_402_is_out_of_credits(self, keyed):
+        post, get = self._poll_404_then_account(_response({}, status_code=402))
+        with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
 
     def test_a_long_reason_is_cut_short(self, keyed):
         resp = _response({}, status_code=422)
@@ -310,10 +370,11 @@ class TestRefusals:
 
 class TestCreditBalance:
     @pytest.mark.parametrize("sent,expected", [
-        ("520.0", 520),   # what the provider really returns — a string holding a float
-        (520, 520),
-        ("0", 0),         # an empty wallet is a balance, not a failure to read one
-        ("519.7", 519),   # floored: a fraction of a credit buys nothing
+        ("520.0", 520.0),  # what the provider really returns — a string holding a float
+        (520, 520.0),
+        ("0", 0.0),        # an empty wallet is a balance, not a failure to read one
+        ("519.7", 519.7),  # kept: discovery charges 0.1 a lead, so fractions are spending
+        ("0.3", 0.3),
     ])
     def test_the_balance_is_read_however_the_provider_spells_it(self, keyed, sent, expected):
         """`isinstance(credits, int)` rejected `'520.0'`, so the balance was never readable

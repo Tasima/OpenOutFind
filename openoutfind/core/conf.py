@@ -122,8 +122,10 @@ CAMPAIGN_CONFIG = {
     #
     # A round is one Lead Finder page, ready in 1.1–3.6 s, then up to 200 rows embedded,
     # stored and given to the hub with their employers: 4 pages took 52s for 268 new people
-    # on a 4-core laptop, 0.2 s a new person, half of it the companies' long texts — and
-    # free: Lead Finder bills nothing.
+    # on a 4-core laptop, 0.2 s a new person, half of it the companies' long texts. Lead
+    # Finder bills 0.1 credit per lead returned, per BetterContact's docs — not measured
+    # here (`meter.SEARCH_CREDITS` records what each search reports), and not yet in
+    # `search_cost`, which prices a round's time alone.
     #
     # A verdict is one candidate judged: a few seconds and an LLM call for a model, and
     # ~40 s for a calling agent under --agent-qualify, whose turn re-reads its context: a

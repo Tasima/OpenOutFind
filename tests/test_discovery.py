@@ -68,6 +68,20 @@ class TestSearch:
         with patch(_TRANSPORT, return_value=(body, 1.0)):
             assert discovery.search("k", {}, 200, 400, 1.5).page.leads_found is None
 
+    @pytest.mark.parametrize("body", [
+        {"leads": [], "credits_consumed": "0.4", "credits_left": "49.6"},
+        {"leads": [], "summary": {"credits_consumed": 0.4, "credits_left": 49.6}},
+    ])
+    def test_reads_what_the_search_was_charged(self, body):
+        with patch(_TRANSPORT, return_value=(body, 1.0)):
+            fetched = discovery.search("k", {}, 200, 0, 1.5)
+        assert (fetched.credits_consumed, fetched.credits_left) == (0.4, 49.6)
+
+    def test_a_missing_charge_is_unmeasured_not_zero(self):
+        with patch(_TRANSPORT, return_value=({"leads": [], "credits_left": "many"}, 1.0)):
+            fetched = discovery.search("k", {}, 200, 0, 1.5)
+        assert (fetched.credits_consumed, fetched.credits_left) == (None, None)
+
 
 class TestSourceFieldsFor:
     def test_the_headline_is_not_kept_as_job_title_vocabulary(self):

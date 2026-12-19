@@ -33,9 +33,10 @@ across 10,000 keywords near their prior one always drew high, and only 9 of 50 d
 stayed in the customer's market.
 
 ``judge_or_search`` weighs the arm worth the most at the mean against judging the pool,
-and the walk fires while an arm brings somebody new. A search is free and its probe is what
-teaches the belief, so a page expected to bring a fraction of a fit is still fired: the
-goal ends the run, not the walk.
+and the walk fires while an arm brings somebody new. A search is priced at its time alone —
+Lead Finder's 0.1 credit per lead returned (per BetterContact's docs, not measured here) is
+not yet weighed — and its probe is what teaches the belief, so a page expected to bring a
+fraction of a fit is still fired: the goal ends the run, not the walk.
 """
 from __future__ import annotations
 

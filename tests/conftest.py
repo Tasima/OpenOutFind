@@ -81,6 +81,21 @@ def _no_live_keyword_guesses():
         yield
 
 
+@pytest.fixture(autouse=True)
+def _no_wait_on_the_request_budget():
+    """No test waits on BetterContact's per-process request budget.
+
+    It is real time — 15 requests a minute — so a module whose tests send more than 15
+    blocks for a minute at a time. ``TestRequestBudget`` builds budgets of its own.
+    """
+    from unittest.mock import MagicMock
+
+    from openoutfind.enrichment import bettercontact
+
+    with patch.object(bettercontact, "_BUDGET", MagicMock()):
+        yield
+
+
 # ── no state survives a test ─────────────────────────────────────
 
 

@@ -219,8 +219,11 @@ def dollars(seconds: float, billed: float = 0.0) -> float:
 
 
 def search_cost() -> float:
-    """What one search — a round of the walk — costs, in dollars: its measured time,
-    since Lead Finder bills nothing.
+    """What one search — a round of the walk — costs, in dollars: its measured time.
+
+    Lead Finder bills 0.1 credit per lead returned, per BetterContact's docs — not measured
+    here, and not priced in: ``meter.SEARCH_CREDITS`` records what each search reports,
+    and adding it to this cost is an open decision.
 
     ``round_seconds`` until this store has run a round.
     """

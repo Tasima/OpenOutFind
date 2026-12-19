@@ -50,7 +50,8 @@ REQUIRED_LLM_FIELDS = ("ai_model", "llm_api_key")
 # — every LLM call this tool makes renders one of them into its prompt.
 REQUIRED_ICP_FIELDS = ("product_docs", "campaign_target")
 
-# Discovery itself, which is free, runs on the BetterContact key; enrichment spends it.
+# Discovery runs on the BetterContact key (0.1 credit per lead returned, per BetterContact's
+# docs — not measured here); enrichment spends it too, one credit per verified address.
 # An install without one cannot search at all, so it is required rather than optional.
 REQUIRED_DISCOVERY_FIELDS = ("bettercontact_api_key",)
 
@@ -85,8 +86,8 @@ class SiteConfig:
     # Only consulted for the openai_compatible provider (OpenRouter / Together / Ollama / vLLM).
     llm_api_base: str = ""
 
-    # BetterContact's key powers Lead Finder *discovery*, which is billed nothing, and the
-    # paid email lookup behind `--emails`.
+    # BetterContact's key powers Lead Finder *discovery* (0.1 credit per lead returned, per
+    # BetterContact's docs — not measured here) and the paid email lookup behind `--emails`.
     bettercontact_api_key: str = ""
 
     # Which finder resolves the addresses, one per run: `bettercontact` (the default,

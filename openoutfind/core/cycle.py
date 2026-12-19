@@ -331,9 +331,11 @@ def _top_up(site_config, model) -> bool:
     pool headroom is 0, the comparison is never true, and discovery and
     qualification both stop. Not degraded: silent and empty.
 
-    Nothing replaces it, because there is nothing left to ration. Discovery is free
-    (``discovery.py``) and qualification costs one LLM call against a key the
-    operator already pays for directly. A daily cap would be a knob invented to
+    Nothing replaces it. Discovery is billed 0.1 credit per lead returned, per
+    BetterContact's docs — not measured here (``meter.SEARCH_CREDITS`` records what
+    each search reports; whether to gate on it is an open decision) — and
+    qualification costs one LLM call against a key the operator already pays for
+    directly. A daily cap would be a knob invented to
     replace a gate that had a reason, and the loop is already rate-bounded the only
     way that matters: one unit of work per cycle, forever.
     """

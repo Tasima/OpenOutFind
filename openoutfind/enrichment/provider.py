@@ -24,7 +24,7 @@ implements:
     SIGNUP_URL      str, the one path to an account
     CONTRIBUTES     bool — may a hit be given back to the hub's shared cache
     is_configured() bool — is there a key
-    credit_balance() int — raises ProviderUnavailable if it cannot be read
+    credit_balance() float — raises ProviderUnavailable if it cannot be read
     start(url)      Lookup — resolved outright, or a handle
     poll_once(id)   PollOutcome — async providers only; sync ones never see a call
 
