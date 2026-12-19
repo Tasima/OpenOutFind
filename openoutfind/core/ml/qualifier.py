@@ -209,7 +209,8 @@ class BayesianQualifier(GPBaldQualifier):
     # are left out, so a fresh one usually is and its lookalike tops the pool), and scores need only rank — ``store_snapshot.fit_rate_map`` turns them into fit
     # rates. Every verdict at 12% fits ranks only because the GP centres its labels
     # (``openoutlearn.qualifier.gpr_for``); uncentred, it fitted a flat score. 10 is a
-    # placeholder until a replay measures where balancing stops helping.
+    # placeholder until a replay measures where balancing stops helping: ``replay.py``
+    # sweeps it on a labelled store without editing this class.
     _BALANCE_UNTIL_POSITIVES = 10
 
     @property
@@ -333,9 +334,9 @@ class BayesianQualifier(GPBaldQualifier):
         if not self._fit_if_needed():
             return None
         X = np.asarray(embeddings, dtype=np.float64).reshape(len(embeddings), -1)
-        X = Pipeline(self._pipeline.steps[:-1]).transform(X)
+        _, std = gpr_predict(self._pipeline, X)
         gpr = self._pipeline.named_steps["gpr"]
-        _, std = gpr.predict(X, return_std=True)
+        X = Pipeline(self._pipeline.steps[:-1]).transform(X)
         prior = np.sqrt(gpr.kernel_.diag(X)) * gpr._y_train_std  # normalize_y scales both
         return np.clip(1.0 - (std / prior) ** 2, 0.0, 1.0)
 

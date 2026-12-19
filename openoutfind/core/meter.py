@@ -21,6 +21,11 @@ INGEST_SECONDS_PER_LEAD = "ingest_seconds_per_lead"
 # Seconds from a Lead Finder submit to the poll that found it ready — where a search's
 # first poll goes (`bettercontact.search_and_poll`).
 SEARCH_READY_SECONDS = "search_ready_seconds"
+# Credits a finished Lead Finder search reports it consumed (`credits_consumed`), per search
+# and per lead it returned. BetterContact's docs say 0.1 a lead returned; this is what the
+# store actually saw. Measured only — nothing gates on it yet.
+SEARCH_CREDITS = "search_credits"
+SEARCH_CREDITS_PER_LEAD = "search_credits_per_lead"
 # Wall time of one verdict: a model's call, or for a calling agent the time from the
 # candidate being handed over to the verdict coming back.
 VERDICT_SECONDS_MODEL = "verdict_seconds_model"

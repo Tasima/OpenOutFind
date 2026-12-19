@@ -182,6 +182,25 @@ def _signup_url() -> str:
     return finder.SIGNUP_URL if finder else DEFAULT_SIGNUP_URL
 
 
+LOOKUP_CREDITS = 1
+"""What one paid lookup costs: a verified address is one credit."""
+
+
+def cannot_pay_a_lookup(credits: dict) -> bool:
+    """Whether a balance that *was* read is below one lookup's price.
+
+    The balance is a float — a Lead Finder search is charged 0.1 credit per lead — so
+    ``0.4`` left is out of credits for a lookup though it is not zero. An unread balance
+    (``None``) is never an empty one.
+    """
+    return credits["balance"] is not None and credits["balance"] < LOOKUP_CREDITS
+
+
+def format_credits(balance: float) -> str:
+    """A balance as a person reads it: ``520``, ``0.4``, ``1,234.5`` — never ``520.0``."""
+    return f"{balance:,.2f}".rstrip("0").rstrip(".")
+
+
 def _hub_balance() -> dict:
     """The give-to-get counter — a different number on a different service than
     ``_credits()``, which is the configured finder's own prepaid balance. Showing one while
@@ -224,11 +243,12 @@ def _blocked(config: dict, credits: dict, totals: dict) -> list[dict]:
             "type": ErrorType.PROVIDER_RATE_LIMITED,
             "message": "BetterContact is rate-limiting this client — the run is backing off",
         })
-    elif credits["balance"] == 0 and totals["ranked_for_lookup"]:
+    elif cannot_pay_a_lookup(credits) and totals["ranked_for_lookup"]:
         blocked.append({
             "type": ErrorType.PROVIDER_OUT_OF_CREDITS,
             "message": (
-                f"{totals['ranked_for_lookup']} ranked lead(s) waiting, 0 credits left"
+                f"{totals['ranked_for_lookup']} ranked lead(s) waiting, "
+                f"{format_credits(credits['balance'])} credits left"
             ),
         })
 
@@ -263,11 +283,12 @@ def next_action(config: dict, credits: dict, totals: dict) -> dict:
             "variables": variables,
         }
 
-    if credits["balance"] == 0 and totals["ranked_for_lookup"]:
+    if cannot_pay_a_lookup(credits) and totals["ranked_for_lookup"]:
         return {
             "type": "add_credits",
             "message": (
-                f"{totals['ranked_for_lookup']} ranked lead(s) waiting, 0 credits left."
+                f"{totals['ranked_for_lookup']} ranked lead(s) waiting, "
+                f"{format_credits(credits['balance'])} credits left."
             ),
             "unlocks": "a work email address for each of them",
             "leads": totals["ranked_for_lookup"],

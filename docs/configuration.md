@@ -27,7 +27,7 @@ things before it starts working.
 | `OPENOUTFIND_LLM_API_KEY` | llm | **verified by one live ping before every run** — a key rotated out from under a timer fails before a lead is chosen, not mid-pass |
 | `OPENOUTFIND_LLM_API_BASE` | llm | required for `openai_compatible:*`, ignored otherwise |
 | `OPENOUTFIND_AI_MODEL_2`, `OPENOUTFIND_LLM_API_KEY_2`, `OPENOUTFIND_LLM_API_BASE_2` (then `_3`…) | llm | optional. A fallback model, the same triple as the primary, read in order until the first unset `AI_MODEL_n`; an `AI_MODEL_n` without its `LLM_API_KEY_n` is a missing variable. When a model is rate-limited past its retries, out of quota, overloaded or unreachable, the call moves to the next. A quota or rate-limit failure benches that model for the rest of the run (the next run tries it again); a rejected key, a bad request or an unknown model still stops the run. With every model at capacity the run stops as `llm_unavailable`. The startup ping goes through the chain too. Meant for free-tier keys while developing: a fallback's verdicts train the GP like the primary's, and only the log says which model gave each |
-| `OPENOUTFIND_BETTERCONTACT_API_KEY` | bettercontact | [free account, 50 credits, no card](https://bettercontact.rocks?fpr=openoutreach) (affiliate link, no markup to you). Powers **both** Lead Finder discovery (billed nothing) **and** work-email enrichment (one credit per verified address, only with `--emails`) |
+| `OPENOUTFIND_BETTERCONTACT_API_KEY` | bettercontact | [free account, 50 credits, no card](https://bettercontact.rocks?fpr=openoutreach) (affiliate link, no markup to you). Powers **both** Lead Finder discovery (billed 0.1 credit per lead returned, per BetterContact's docs; not measured here) **and** work-email enrichment (one credit per verified address, only with `--emails`) |
 | `OPENOUTFIND_EMAIL_FINDER` | finder | optional. `bettercontact` (the default when blank) or `apollo`: the one finder that buys addresses in this run. There is no fallback between them. A misspelt name stops the run as `bad_config` |
 | `OPENOUTFIND_APOLLO_API_KEY` | finder | required when the finder is `apollo`. Apollo's `people/match` by LinkedIn URL, one credit per person matched. In this fork an address Apollo resolved is **never** given back to the contacts store (`CONTRIBUTES = False`, since Apollo's API terms forbid sharing its data). Upstream reversed this in `52f03b7`, see [FORK.md](../FORK.md) |
 | `OPENOUTFIND_OPERATOR_EMAIL` | account | optional. Your own inbox — the contacts-store key. Unset, the operator row is named `operator` and the install never talks to the hub (no free cached addresses, no give-back). Fills a blank row once; never replaces an email already there |
@@ -84,21 +84,21 @@ Not user-configurable; edit the source to change.
 | `CAMPAIGN_CONFIG.min_gp_confidence` | `0.7` | The bar until the calibrate arm has derived one: the GP probability exploit judges against and the promote gate (`QUALIFIED → READY_TO_FIND_EMAIL`) reads. **A spend gate and nothing else** — not a quality score, and deliberately absent from the export. |
 | `CAMPAIGN_CONFIG.calibration_min_band_verdicts` | `5` | Calibration verdicts each of the 8 score bands needs. Also switches the arm on: only when √N reaches 40, a pool of 1,600 or more. |
 | `CAMPAIGN_CONFIG.run_hour_dollars` | `0.01786` | An hour of run time, priced as the smallest machine a run needs on its own: a 1 vCPU / 2 GiB DigitalOcean droplet ($12/month). A run peaks at ~0.8 GB. |
-| `CAMPAIGN_CONFIG.round_seconds` | `15` | One round of the walk: a Lead Finder page fired and taken in. Lead Finder bills nothing, so time is a search's whole cost. A starting value, replaced by the store's measured mean. |
+| `CAMPAIGN_CONFIG.round_seconds` | `15` | One round of the walk: a Lead Finder page fired and taken in. Time is the whole of a search's cost here; Lead Finder's charge (0.1 credit per lead returned, per BetterContact's docs; not measured here; `meter.SEARCH_CREDITS` records what each search reports) is not priced in. A starting value, replaced by the store's measured mean. |
 | `CAMPAIGN_CONFIG.ingest_seconds_per_lead` | `0.2` | Embedding and storing one new lead. A starting value, replaced by the measured mean. |
 | `CAMPAIGN_CONFIG.verdict_seconds_model` / `verdict_dollars_model` | `5` / `0.005` | One verdict by the configured model: its time, and the LLM bill for a model missing from `MODEL_PRICES` (a priced model is billed `verdict_input_tokens` / `verdict_output_tokens` at its rates). |
 | `CAMPAIGN_CONFIG.verdict_seconds_agent` / `verdict_dollars_agent` | `40` / `0.05` | One verdict by a calling agent under `--agent-qualify`. A dearer verdict raises the bar. |
 | `CAMPAIGN_CONFIG.qualification_n_mc_samples` | `100` | Monte Carlo samples for BALD. |
 | `CAMPAIGN_CONFIG.embedding_model` | `BAAI/bge-small-en-v1.5` | FastEmbed model for 384-dim embeddings. |
 
-**There is no spend cap setting, because the command line is the cap.** A run cannot spend at all
-unless you ask it to: `--emails` permits the paid lookup, and the `emails` unit implies it, so a bare
-`find 10` is free however many deals have queued up past the confidence gate. When you do ask, the
+**There is no spend cap setting for addresses, because the command line is the cap.** A run buys
+no address unless you ask it to: `--emails` permits the paid lookup, and the `emails` unit implies it,
+so a bare `find 10` buys none however many deals have queued up past the confidence gate. When you do ask, the
 number you type is the budget — one credit is one verified address, so `outfind find 10 emails`
 cannot cost more than ten. (Beyond that, your
 own prepaid balance at the provider, which the provider enforces and this software cannot see.)
-Discovery and qualification are ungated entirely: searching is free and qualifying costs one call
-against your own LLM key.
+Discovery and qualification are ungated entirely: searching is billed 0.1 credit per lead returned, per BetterContact's docs; not measured here (whether to gate on
+it is an open decision), and qualifying costs one call against your own LLM key.
 
 **There is no timeout setting either**, and there should not be one. A run ends when its goal is met or
 when nothing can advance — and every wait that matters is already written on the row that is waiting

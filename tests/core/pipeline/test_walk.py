@@ -205,6 +205,40 @@ class TestTakingPagesIn:
         assert (page.expected_count, page.expected_rate) == (6.0, 0.8)
         assert page.search.leads_found == 33
 
+    def test_a_search_found_dead_is_said_at_info_with_its_place(self, site, caplog):
+        """A misspelt state matches nobody; the line that says so is the only trace."""
+        arm = Arm(Terms.written(title="founder", place="Kalifornia, United States"), 1, "swap")
+        with caplog.at_level("INFO", logger=walk.logger.name):
+            assert walk._take_in(arm, Fetched(LeadFinderPage([], 0), 1.0), 3) is None
+
+        dead = [r for r in caplog.records if "nobody matches" in r.getMessage()]
+        assert dead and dead[0].levelname == "INFO"
+        assert "Kalifornia, United States" in dead[0].getMessage()
+        assert arm.search.dead
+
+    def test_the_credits_a_search_reports_are_metered(self, site):
+        from openoutfind.core import meter
+
+        arm = Arm(Terms.written(title="founder"), 1, "swap", count=6.0, theta=0.8)
+        rows = [{"contact_job_title": "founder"}] * 4
+        fetched = Fetched(LeadFinderPage(rows, 33), 1.0, credits_consumed=0.4,
+                          credits_left=49.6)
+
+        walk._take_in(arm, fetched, 3)
+
+        assert meter.totals(meter.SEARCH_CREDITS) == (0.4, 1)
+        total, count = meter.totals(meter.SEARCH_CREDITS_PER_LEAD)
+        assert count == 1 and total == pytest.approx(0.1)
+
+    def test_a_search_reporting_no_credits_meters_nothing(self, site):
+        from openoutfind.core import meter
+
+        arm = Arm(Terms.written(title="founder"), 1, "swap", count=6.0, theta=0.8)
+        walk._take_in(arm, Fetched(LeadFinderPage([{"contact_job_title": "founder"}], 33),
+                                   1.0), 3)
+
+        assert meter.totals(meter.SEARCH_CREDITS) == (0.0, 0)
+
     def test_a_round_the_walk_chose_keeps_its_expectation_on_the_page(self, site):
         _run(site, FakeLeadFinder())
         _judge("founder")
@@ -247,7 +281,8 @@ class TestTakingPagesIn:
                    "contact_job_title": "former buyer"}
 
         def both(api_key, filters, limit, offset, first_poll_s):
-            page, ready = finder(api_key, filters, limit, offset, first_poll_s)
+            fetched = finder(api_key, filters, limit, offset, first_poll_s)
+            page, ready = fetched.page, fetched.ready_seconds
             return Fetched(LeadFinderPage(page.leads + [shared, dropped], page.leads_found), ready)
 
         with patch("openoutfind.contacts.service._send") as send:
@@ -265,7 +300,8 @@ class TestTakingPagesIn:
         shared = _row("https://linkedin.com/in/shared", "founder", "Shared")
 
         def both(api_key, filters, limit, offset, first_poll_s):
-            page, ready = finder(api_key, filters, limit, offset, first_poll_s)
+            fetched = finder(api_key, filters, limit, offset, first_poll_s)
+            page, ready = fetched.page, fetched.ready_seconds
             return Fetched(LeadFinderPage(page.leads + [shared], page.leads_found), ready)
 
         _run(site, both)

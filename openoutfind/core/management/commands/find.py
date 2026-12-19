@@ -1,8 +1,8 @@
 """Find leads, printing the campaign as it goes, until a goal is met or nothing is left
 to try.
 
-    outfind find 1                   # one qualified lead, with its reason — free
-    outfind find 10                  # ten more leads, guaranteed to spend nothing
+    outfind find 1                   # one qualified lead, with its reason — no address bought
+    outfind find 10                  # ten more leads, buying no address
     outfind find 10 --emails         # ...and buy addresses for what is ready
     outfind find 10 emails           # ten more *carrying* an address (≤10 credits)
     outfind find 0                   # no work; print what the campaign already has
@@ -11,9 +11,11 @@ to try.
     outfind find 10 --exclude F      # ...never judging or printing the URLs listed in F
     outfind find 10 --labels F       # ...a fresh store starting from a customer's marks
 
-**Finding is free; buying an address is not, and the free thing is the default.**
-Discovery and qualification cost only the operator's own LLM key, so a bare ``find 10``
-cannot spend a credit however many deals have queued up past the confidence gate. The
+**Buying an address is opt-in, and not buying is the default.** Qualification costs the
+operator's own LLM key, and discovery is billed 0.1 credit per lead returned, per
+BetterContact's docs — not measured here (``meter.SEARCH_CREDITS`` records what each
+search reports). A bare ``find 10`` buys no address however many deals have queued up
+past the confidence gate. The
 address lookup is opt-in — ``--emails`` permits it, and the ``emails`` unit implies it.
 
 This was the other way round until 2026-08-21: buying was on unless ``--no-emails``

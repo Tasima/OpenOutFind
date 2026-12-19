@@ -269,6 +269,23 @@ class TestTheCommandContract:
         assert exc.value.error_type == ErrorType.QUALIFY_PENDING
         assert exc.value.payload["company"] == "Acme"
 
+    @pytest.mark.parametrize("stop", ["unanchored", "buyer_unclear"])
+    def test_any_expected_stop_writes_the_run_object_then_its_error(self, site_config, booted,
+                                                                    capsys, stop):
+        """`unanchored` and `buyer_unclear` used to escape the job loop, so `--json` wrote
+        no run object and the rows already produced had no result to stand on."""
+        from openoutfind.core.pipeline.walk import Unanchored
+
+        refusal = (Unanchored() if stop == "unanchored"
+                   else OpenOutFindError(ErrorType.BUYER_UNCLEAR, "the texts do not say"))
+        with patch("openoutfind.core.cycle.run_one_action", side_effect=refusal):
+            with pytest.raises(OpenOutFindError) as exc:
+                call_command("find", "1", "--json", stdout=io.StringIO())
+
+        assert exc.value.error_type == stop
+        document = json.loads(capsys.readouterr().err.splitlines()[0])
+        assert document["stopped_because"] == stop and document["reached"] is False
+
     def test_plain_mode_shows_the_profile_a_verdict_is_asked_on(self, site_config, booted, caplog):
         """The error line carries only the name; the profile has to reach a reader who
         did not pass --json, or they are asked to judge someone they cannot see."""

@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 
 from openoutfind.core.management.base import OpenOutFindCommand
-from openoutfind.core.status import build_status, render_next_action
+from openoutfind.core.status import build_status, format_credits, render_next_action
 
 
 class Command(OpenOutFindCommand):
@@ -103,7 +103,7 @@ def _render_pipeline(totals: dict) -> str:
 
 def _render_credits(credits: dict) -> str:
     if credits["balance"] is not None:
-        return f"Credits: {credits['balance']} left."
+        return f"Credits: {format_credits(credits['balance'])} left."
     return f"Credits: unknown ({credits['error']})."
 
 

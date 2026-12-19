@@ -1,8 +1,10 @@
 # openoutfind/core/pipeline/discover.py
 """Discovery leg — one round of the walk into first-touch Leads.
 
-The top of the funnel: the walk's pages become ``Lead`` rows awaiting qualification. Free
-(Lead Finder bills nothing) and browserless, so wall-clock is the only budget. A round is
+The top of the funnel: the walk's pages become ``Lead`` rows awaiting qualification.
+Browserless; billed 0.1 credit per lead returned, per BetterContact's docs — not measured
+here (``meter.SEARCH_CREDITS`` records what each search reports) and not yet weighed by the
+walk, whose budget is wall-clock. A round is
 the unit: the written searches fired at once, then one search at a time
 (``walk.run_round``), a round's pages taken in together.
 """

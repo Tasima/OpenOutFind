@@ -1,8 +1,9 @@
 # openoutfind/discovery.py
 """Lead discovery via BetterContact Lead Finder: search by ICP, embed the rows.
 
-Discovery is free and returns no email — paid enrichment lives in
-``enrichment/bettercontact.py``. A search blocks on ``search_and_poll``, which polls at
+Discovery returns no email and is billed 0.1 credit per lead returned, per BetterContact's
+docs — not measured here (``meter.SEARCH_CREDITS`` records the ``credits_consumed`` each
+finished search reports). The paid address lookup lives in ``enrichment/bettercontact.py``. A search blocks on ``search_and_poll``, which polls at
 the measured ready time; enrichment instead uses the non-blocking ``submit``/``poll_once``
 split so a run never waits on a lookup.
 """
@@ -36,7 +37,7 @@ Seniority = Literal[
 ]
 LEAD_SENIORITIES = get_args(Seniority)
 
-# The fields a query node may add keywords to — the search axes.
+# The fields a search (`terms.Terms`) may hold keywords in — the search axes.
 #
 # Every one is **verified to steer** (2026-07-16, re-confirmed 2026-07-28 with a
 # nonsense control). Three fields that used to be here are gone, each for its own
@@ -503,8 +504,8 @@ def query_header(filters: dict, offset: int = 0) -> str:
 class Page(NamedTuple):
     """One Lead Finder response: the rows, and the corpus count behind them.
 
-    ``leads_found`` is the provider's exact count for the query — free, in the same
-    call, and **only meaningful at offset 0**: past the end of *any* result set the
+    ``leads_found`` is the provider's exact count for the query — no extra call, in the
+    same response, and **only meaningful at offset 0**: past the end of *any* result set the
     API reports ``0``, at 10,100 for a huge query and at 500 for a 397-row one (§7).
     ``None`` here means "not asked at offset 0, so unknown", never "zero".
     """
@@ -514,10 +515,13 @@ class Page(NamedTuple):
 
 
 class Fetched(NamedTuple):
-    """A page and how long the provider took to have it ready after the submit."""
+    """A page, how long the provider took to have it ready after the submit, and what the
+    finished search says it was charged and left on the account (``None`` when absent)."""
 
     page: Page
     ready_seconds: float
+    credits_consumed: float | None = None
+    credits_left: float | None = None
 
 
 def search(api_key: str, filters: dict, limit: int, offset: int,
@@ -544,7 +548,23 @@ def search(api_key: str, filters: dict, limit: int, offset: int,
     result, ready = search_and_poll(api_key, LEAD_FINDER_URL, body, first_poll_s)
     summary = result.get("summary") or {}
     found = summary.get("leads_found") if offset == 0 else None
-    return Fetched(Page(result.get("leads", []), found), ready)
+    return Fetched(Page(result.get("leads", []), found), ready,
+                   credits_consumed=_credit_field(result, summary, "credits_consumed"),
+                   credits_left=_credit_field(result, summary, "credits_left"))
+
+
+def _credit_field(result: dict, summary: dict, key: str) -> float | None:
+    """A credit count from the finished search, at the top level or under ``summary``.
+
+    The provider's docs name ``credits_consumed`` and ``credits_left`` on the finished
+    body without pinning where; both places are read, a string holding a float is a
+    float, and anything else is ``None`` — a missing count is unmeasured, never zero.
+    """
+    raw = result.get(key, summary.get(key))
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
 
 
 def profile_text_for(row: dict) -> str:

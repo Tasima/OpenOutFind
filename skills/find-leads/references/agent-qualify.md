@@ -22,7 +22,7 @@ attached:
 
 ## Judging a candidate (`qualify_pending`)
 
-It runs discovery exactly as normal (free either way) and exits non-zero with `qualify_pending`.
+It runs discovery exactly as normal (billed per lead returned either way) and exits non-zero with `qualify_pending`.
 Under `--json` the candidate's own fields are right on the error object
 (`{"error": {"type": "qualify_pending", "profile_text", "company", "job_title", "full_name",
 "company_size", "location", "company_tags", "profile_url", "lead_id", "rules", "buyer", ...}}`).

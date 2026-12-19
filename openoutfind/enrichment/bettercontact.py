@@ -70,6 +70,10 @@ _SEARCH_POLL_INTERVAL_S = 1
 _POLL_TIMEOUT_S = 300
 _HTTP_TIMEOUT_S = 30
 _REASON_CHARS = 300  # of a 4xx body kept in the refusal's message
+# What one lead a Lead Finder search returns costs, per BetterContact's docs; not measured
+# here (`meter.SEARCH_CREDITS` records what the finished searches report). A balance below
+# it cannot pay for a single row, which is what a search dropped mid-poll is read against.
+LEAD_CREDITS = 0.1
 # How a 4xx says the plan's quota is spent, as measured 2026-12-15: "You are out of free
 # lead finder requests. Please upgrade your plan to continue using this feature."
 _QUOTA_SPENT = re.compile(r"out of (?:\w+ ){0,4}(?:requests|credits)|upgrade your plan",
@@ -156,7 +160,15 @@ class BetterContactUnavailable(ProviderUnavailable):
 
     Kept as its own name so existing callers and tests still catch it, but it is a
     ``ProviderUnavailable`` — ``lookup.py`` catches the base and never names a vendor.
+
+    ``status`` is the HTTP status of a 4xx refusal, ``None`` otherwise: a 404 on a poll
+    is read differently from a 404 on a submit (``search_and_poll``).
     """
+
+    def __init__(self, message: str, error_type: str = ErrorType.PROVIDER_UNAVAILABLE,
+                 status: int | None = None) -> None:
+        self.status = status
+        super().__init__(message, error_type)
 
 
 @dataclass(frozen=True)
@@ -208,7 +220,7 @@ def is_configured() -> bool:
     return bool(SiteConfig.load().bettercontact_api_key)
 
 
-def credit_balance() -> int:
+def credit_balance() -> float:
     """Credits left on the operator's BetterContact account.
 
     The balance is **readable**, which is what lets the run warn before a lead fails
@@ -224,24 +236,27 @@ def credit_balance() -> int:
         except (requests.RequestException, TimeoutError) as exc:
             raise BetterContactUnavailable(f"BetterContact unreachable: {exc}") from exc
 
-    return _as_credit_count(body)
+    return _as_credit_balance(body)
 
 
-def _as_credit_count(body: dict) -> int:
-    """``credits_left`` as a whole number, however the provider spelled it.
+def _as_credit_balance(body: dict) -> float:
+    """``credits_left`` as a number of credits, however the provider spelled it.
 
     The provider sends it as a **string holding a float** — ``'520.0'`` — so the
     obvious ``isinstance(credits, int)`` rejected every real answer and the balance
     was never once readable: `status` reported `provider_unavailable` against a 200
     that carried the number, and the run's `add_credits` ask could not fire at all.
 
-    Floored rather than rounded, because a fraction of a credit buys nothing. A
-    negative count is refused rather than clamped — it is not a balance, it is a
+    **Kept as a float.** It used to be floored, on the grounds that a fraction of a
+    credit buys nothing — but a Lead Finder search is charged 0.1 credit per lead it
+    returns, so fractions are real spending, and flooring hid them. Whether the balance
+    pays for a paid lookup is the reader's question (``core/status.py`` asks ``< 1``).
+    A negative count is refused rather than clamped — it is not a balance, it is a
     provider saying something we do not understand.
     """
     raw = body.get("credits_left")
     try:
-        credits = int(float(raw))
+        credits = float(raw)
     except (TypeError, ValueError):
         raise BetterContactUnavailable(
             f"BetterContact returned no credit count: {body!r}") from None
@@ -338,11 +353,46 @@ def search_and_poll(api_key: str, url: str, body: dict,
         try:
             request_id = _submit(session, url, body)
             submitted = time.monotonic()
-            result = _poll(session, url, request_id, first_wait=first_poll_s,
-                           interval=_SEARCH_POLL_INTERVAL_S)
+            try:
+                result = _poll(session, url, request_id, first_wait=first_poll_s,
+                               interval=_SEARCH_POLL_INTERVAL_S)
+            except BetterContactUnavailable as exc:
+                if exc.status != 404:
+                    raise
+                raise _vanished_search(session, request_id) from exc
             return result, time.monotonic() - submitted
         except (requests.RequestException, TimeoutError) as exc:
             raise BetterContactUnavailable(f"BetterContact unreachable: {exc}") from exc
+
+
+def _vanished_search(session: requests.Session, request_id: str) -> BetterContactUnavailable:
+    """What a 404 on a search's poll means — the submit was accepted, then the job went.
+
+    It says nothing about the search itself, so it is never ``provider_rejected``, which
+    would kill the search and every search holding all its terms for good. The provider
+    drops a search when the balance cannot pay for its rows, so the balance decides:
+    below one lead's price it is the wallet (``provider_out_of_credits``, the run ends);
+    otherwise, or when the balance cannot be read, an outage that leaves no trace.
+    """
+    try:
+        balance = _as_credit_balance(_request(session, "GET", _ACCOUNT_URL).json())
+    except BetterContactUnavailable as exc:
+        if exc.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS:
+            return exc
+        return BetterContactUnavailable(
+            f"BetterContact dropped search {request_id} (poll 404) and the balance could "
+            f"not be read: {exc}")
+    except (requests.RequestException, TimeoutError, ValueError) as exc:
+        return BetterContactUnavailable(
+            f"BetterContact dropped search {request_id} (poll 404) and the balance could "
+            f"not be read: {exc}")
+    if balance < LEAD_CREDITS:
+        return BetterContactUnavailable(
+            f"BetterContact dropped search {request_id} (poll 404) with {balance:g} credits "
+            f"left, below one lead's {LEAD_CREDITS:g}", ErrorType.PROVIDER_OUT_OF_CREDITS)
+    return BetterContactUnavailable(
+        f"BetterContact dropped search {request_id} (poll 404) with {balance:g} credits "
+        f"left — read as an outage, not a refusal of the search")
 
 
 def _session(api_key: str) -> requests.Session:
@@ -388,10 +438,11 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
 
     if resp.status_code == 401:
         raise BetterContactUnavailable(
-            "BetterContact rejected the API key (401)", ErrorType.PROVIDER_AUTH)
+            "BetterContact rejected the API key (401)", ErrorType.PROVIDER_AUTH, 401)
     if resp.status_code == 402:
         raise BetterContactUnavailable(
-            "BetterContact credits are exhausted (402)", ErrorType.PROVIDER_OUT_OF_CREDITS)
+            "BetterContact credits are exhausted (402)", ErrorType.PROVIDER_OUT_OF_CREDITS,
+            402)
     if 300 <= resp.status_code < 400:
         raise BetterContactUnavailable(
             f"BetterContact redirected the call (HTTP {resp.status_code}) — not followed, "
@@ -406,10 +457,10 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
         if _QUOTA_SPENT.search(reason):
             raise BetterContactUnavailable(
                 f"BetterContact quota is used up (HTTP {resp.status_code}): {reason}",
-                ErrorType.PROVIDER_OUT_OF_CREDITS)
+                ErrorType.PROVIDER_OUT_OF_CREDITS, resp.status_code)
         raise BetterContactUnavailable(
             f"BetterContact refused the request (HTTP {resp.status_code}): {reason}",
-            ErrorType.PROVIDER_REJECTED)
+            ErrorType.PROVIDER_REJECTED, resp.status_code)
 
     resp.raise_for_status()
     return resp

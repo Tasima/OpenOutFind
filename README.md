@@ -50,12 +50,12 @@ It has **zero platform-ToS surface**: browserless, no social-network account, no
 **How it works:**
 
 1. **You provide** a product description and a campaign objective (e.g. "SaaS analytics platform" targeting "VP of Engineering at Series B startups")
-2. **An LLM writes 4 whole searches** — "a head of procurement at a coffee roasting company in California" — and pages matching firmographic profiles from a **licensed discovery source** (BetterContact **Lead Finder**) — no emails yet, billed nothing
+2. **An LLM writes 4 whole searches** — "a head of procurement at a coffee roasting company in California" — and pages matching firmographic profiles from a **licensed discovery source** (BetterContact **Lead Finder**) — no emails yet, billed 0.1 credit per lead returned, per BetterContact's docs; not measured here
 3. **Discovery searches best-first**: each round values every fired search's next page and every search it can compose from the keywords the qualified people hold — title words, a company tag, a seniority, a place — and fires the one a random draw of its belief puts first among the ten expected to bring the most new people who fit
 4. **An LLM qualifies each candidate** against your ICP and **writes down why**. A model of your ICP (Gaussian Process over profile embeddings) learns from those verdicts and picks who to qualify next
 5. **Every lead you have prints as CSV on stdout** — what the store already holds at once, then each new lead the moment it settles — name, title, company, website, profile URL, and the `reason` — so `> leads.csv` is the only file there is. Ask for addresses (`find 10 emails`, or `--emails`) and the best-fit leads get a **paid email lookup** first, one credit per verified hit, gated on the model's confidence so the spend goes to the leads most likely to fit
 
-Searching the licensed source is free, so the system can afford to look at a lot and spend paid lookups only on the best fits. *(The learning loop is an active experiment — it is not yet shown to beat picking at random, and no claim is made that it does.)*
+Searching the licensed source is cheap next to a lookup (0.1 credit per lead returned, per BetterContact's docs; not measured here), so the system can afford to look at a lot and spend paid lookups only on the best fits. *(The learning loop is an active experiment — it is not yet shown to beat picking at random, and no claim is made that it does.)*
 
 ---
 
@@ -134,7 +134,7 @@ Two things that are *not* privileges, and that is the point:
 - 📝 **A stated reason per lead** — read exactly why the agent picked someone, and fix the description when it is wrong
 - 🔍 **Nothing decides in the dark** — the ICP, the verdicts and the whole pipeline are on your machine and open to read
 - 🛡️ **Zero platform-ToS surface** — browserless, no social-network account, no scraping — nothing to get banned
-- 💸 **Pay only for what resolves** — searching is free; a paid lookup is rationed and billed on a verified hit
+- 💸 **Pay little for what you search** — searching is billed 0.1 credit per lead returned, per BetterContact's docs; not measured here; a paid lookup is rationed and billed on a verified hit
 - 📤 **Exports where you already work** — CSV in the shape the sequencer importers expect
 - ⚡ **One-command setup** — `uvx --from git+https://github.com/Tasima/OpenOutFind outfind find 10`, configured by five environment variables, no container required
 
@@ -155,10 +155,10 @@ There is no promotional campaign sent from your mailbox and no "Sent with" line 
 | # | What | Example |
 |---|------|---------|
 | 1 | **An LLM API key** | OpenAI, Anthropic, or any OpenAI-compatible endpoint |
-| 2 | **An email-finder API key** ([BetterContact](https://bettercontact.rocks?fpr=openoutreach)) | **Free account: 50 credits, no card.** Powers **both** discovery (Lead Finder, billed nothing) and enrichment (one credit per verified work email, only with `--emails`) |
+| 2 | **An email-finder API key** ([BetterContact](https://bettercontact.rocks?fpr=openoutreach)) | **Free account: 50 credits, no card.** Powers **both** discovery (Lead Finder, billed 0.1 credit per lead returned, per BetterContact's docs; not measured here) and enrichment (one credit per verified work email, only with `--emails`) |
 | 3 | **A product description + target market** | "We sell cloud cost optimization for DevOps teams at mid-market SaaS companies" |
 
-That's it. **No mailbox**, no social-network account, no spreadsheets, no lead databases, no scraping setup. The BetterContact key is required because it drives discovery *and* enrichment — note the barrier is an **account, not a bill**, since searching the index costs nothing and only resolving an address spends a credit.
+That's it. **No mailbox**, no social-network account, no spreadsheets, no lead databases, no scraping setup. The BetterContact key is required because it drives discovery *and* enrichment — searching the index is billed 0.1 credit per lead returned, per BetterContact's docs; not measured here, and resolving an address spends one credit per verified hit.
 
 The BetterContact link above is an **affiliate link** — signing up through it supports the project, at no markup to you.
 
@@ -190,7 +190,7 @@ pip install git+https://github.com/Tasima/OpenOutFind && outfind find 10
 
 ```bash
 outfind check               # is this install configured? create the database, spend nothing
-outfind find 10             # ten more qualified leads — free, and cannot spend
+outfind find 10             # ten more qualified leads — buys no address (searching is billed per lead)
 outfind find 10 --emails    # ...and buy an address for whatever is ready
 outfind find 10 emails      # ten more *with* a work email (one credit each)
 outfind find 0              # no work — just print what you already have
@@ -296,7 +296,7 @@ enrichment on top, never a precondition — so the file can carry rows with a bl
 | 🧠 **Autonomous Lead Discovery**   | No contact lists needed — an LLM turns your product + objective into the first searches, and the walk keeps a belief about how many people hold each keyword and how many of them fit. It leaves areas that have gone dry and tries keywords it knows little about. |
 | 📝 **A Reason Per Lead**           | Every qualified lead carries the LLM's written rationale for choosing it. It exports alongside the row, so the tool downstream can merge it — and so you can tell a bad ICP from a bad model. |
 | 🔒 **Licensed Discovery**          | Firmographic profiles come from a licensed provider (BetterContact Lead Finder) — no scraping, no browser, no account. |
-| 🎯 **Pay Only For What Resolves**  | Search against the licensed source is free; a confidence gate rations the paid lookups, billed only on a verified hit. Cost scales with qualified leads, not with how much you searched. |
+| 🎯 **Pay Little For What You Search** | Search against the licensed source is billed 0.1 credit per lead returned, per BetterContact's docs; not measured here; a confidence gate rations the paid lookups, billed only on a verified hit. |
 | 📤 **Export That Just Imports**    | CSV in the exact column names Instantly and Smartlead expect, so a file imports without column mapping. One record schema, one translation layer, no privileged path for our own sender. |
 | 💾 **Built-in CRM**               | Django Admin — browse Leads, Companies and Deals, and read every verdict. Everything is local and everything exports. |
 | 🔄 **Stateful Pipeline**          | Tracks deal states in a local DB — fully resumable, nothing scheduled in advance, no queue table.                   |
@@ -316,7 +316,7 @@ enrichment on top, never a precondition — so the file can carry rows with a bl
 | 3 | **buy an address** | Free hub-cache hit resolves immediately; otherwise fires a paid provider job and parks the deal at `FINDING_EMAIL`. |
 | 4 | **top up** | Discovers and qualifies more leads. |
 
-Only step 3 costs money, and its only gate is whether you configured a provider. **Steps 2 and 4 are ungated on purpose**: searching the index is free and qualifying costs one call against your own LLM key, so there is nothing to ration — and what bounds the paid step is the number you typed, since one credit is one verified address.
+Step 3 is the paid lookup, and its only gate is whether you configured a provider. **Steps 2 and 4 are ungated**: searching the index is billed 0.1 credit per lead returned, per BetterContact's docs; not measured here (whether to gate on it is an open decision), and qualifying costs one call against your own LLM key — and what bounds the paid step is the number you typed, since one credit is one verified address.
 
 The run ends when the goal is met, or when **nothing can advance right now** — every lead is waiting on a lookup that is not due yet, or the search has drained. There is no timeout to configure, because each thing being waited on carries its own.
 

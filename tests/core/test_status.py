@@ -132,6 +132,39 @@ def test_zero_credits_with_leads_waiting_is_blocked(site_config, configured, has
     assert blocked and "1 ranked lead(s) waiting, 0 credits left" in blocked[0]["message"]
 
 
+@pytest.mark.django_db
+def test_a_fraction_of_a_credit_cannot_pay_a_lookup(site_config, configured, has_key, balance):
+    """The balance is a float — discovery is charged 0.1 credit a lead — so 0.4 left is
+    not zero, and it still cannot buy one address."""
+    DealFactory(lead=LeadFactory(), state=DealState.READY_TO_FIND_EMAIL)
+
+    with balance(value=0.4):
+        document = status_module.build_status()
+
+    assert document["credits"]["balance"] == 0.4
+    blocked = [item for item in document["blocked"]
+               if item["type"] == ErrorType.PROVIDER_OUT_OF_CREDITS]
+    assert blocked and "0.4 credits left" in blocked[0]["message"]
+    assert document["next_action"]["type"] == "add_credits"
+
+
+@pytest.mark.django_db
+def test_one_credit_pays_a_lookup(site_config, configured, has_key, balance):
+    DealFactory(lead=LeadFactory(), state=DealState.READY_TO_FIND_EMAIL)
+
+    with balance(value=1.0):
+        document = status_module.build_status()
+
+    assert document["next_action"]["type"] != "add_credits"
+
+
+@pytest.mark.parametrize("balance,text", [
+    (520.0, "520"), (0.4, "0.4"), (0.05, "0.05"), (1234.5, "1,234.5"), (0, "0"),
+])
+def test_a_balance_reads_as_a_person_writes_it(balance, text):
+    assert status_module.format_credits(balance) == text
+
+
 # ── the next action ──────────────────────────────────────────────
 
 @pytest.mark.django_db
