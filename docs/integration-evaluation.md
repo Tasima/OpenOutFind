@@ -533,7 +533,8 @@ Two more:
    localhost sink.~~ Done 2026-12-18 (FORK.md change 22, `d9fe0ec`): `OPENOUTFIND_HUB_URL=off`.
 7. ~~**Drop the stale `griffe<2` pin.**~~ Done 2026-12-19 (FORK.md change 26): `import pydantic_ai`
    works in a clean install that resolves griffe 2.
-8. **Upstream `0da3a2d`** (the belief kept between runs), relevant to a long-lived host process.
+8. ~~**Upstream `0da3a2d`** (the belief kept between runs), relevant to a long-lived host process.~~
+   Pulled 2026-12-19 with `a8ba128` on `sync/upstream-2026-12-18` (FORK.md change 28).
 
 ## Sources
 
