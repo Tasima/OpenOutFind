@@ -112,7 +112,7 @@ def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
                   started: float, should_stop=None) -> JobResult:
     """The loop itself. Every exit is a ``JobResult``; none of them raises."""
     from openoutfind.core.cycle import HALTING_ERRORS, run_one_action
-    from openoutfind.core.errors import LLMUnavailable
+    from openoutfind.core.errors import LLMUnavailable, OpenOutFindError
     from openoutfind.core.pipeline.qualify import QualifyPending
     from openoutfind.enrichment.provider import ProviderUnavailable
 
@@ -159,6 +159,15 @@ def _work_to_goal(site_config, goal: Goal, on_new_lead, buy_addresses: bool,
             # reporting the leads it did not find. The rows already produced stand.
             result.stopped_because = exc.error_type
             result.detail = f"{result.produced} of {goal} — {exc}"
+            return result
+        except OpenOutFindError as exc:
+            # Any other expected stop — ``unanchored``, ``buyer_unclear``, a ``bad_config``
+            # found mid-run. Raised past this loop it skipped the result, so a library host
+            # got an exception instead of the rows and the CLI wrote no run object. After
+            # the handlers above, whose subclasses each need their own shape.
+            result.stopped_because = exc.error_type
+            result.detail = f"{result.produced} of {goal} — {exc.message}"
+            result.payload = exc.payload
             return result
         except KeyboardInterrupt:
             # The operator's own deadline. The one case with no natural bound is an

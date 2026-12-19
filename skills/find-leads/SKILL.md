@@ -270,7 +270,9 @@ non-zero with a single line on stderr:
 error: <type>: <message>
 ```
 
-Under `--json` that becomes `{"error": {"type": ..., "message": ...}}`, still on stderr. The `type`
+Under `--json` that becomes `{"error": {"type": ..., "message": ...}}`, still on stderr.
+**An exit of 1 with no `error:` line and no `{"error"}` object is a crash**, not an answer: read
+the traceback on stderr and report it — do not retry it as if it were one of the types below. The `type`
 is a stable string worth branching on:
 
 | type | What it means | What to do |

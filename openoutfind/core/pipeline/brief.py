@@ -93,14 +93,31 @@ def buyer_shape() -> str:
     return brief.buyer if brief is not None else ""
 
 
+def validate(rules: str) -> str:
+    """``rules`` stripped, or ``bad_config`` when nothing is left.
+
+    Called before ``check_ready`` — which pings the model and writes the operator row — so a
+    blank brief is refused before anything happens, and by ``adopt`` itself, so no caller
+    can replace a real brief with nothing (which would also clear every keyword guess).
+    """
+    from openoutfind.core.errors import ErrorType, OpenOutFindError
+
+    rules = (rules or "").strip()
+    if not rules:
+        raise OpenOutFindError(ErrorType.BAD_CONFIG,
+                               "the brief is blank — pass the rules to judge by, or no brief")
+    return rules
+
+
 def adopt(rules: str) -> None:
     """Store ``rules`` as this store's brief, replacing any brief already there.
 
-    Silent: ``find`` echoes the brief in force at the start of every run anyway.
+    Silent: ``find`` echoes the brief in force at the start of every run anyway. A blank
+    brief is ``bad_config`` (``validate``).
     """
     from openoutfind.core.config import SiteConfig
 
-    rules = rules.strip()
+    rules = validate(rules)
     brief = stored()
     if brief is not None and brief.rules == rules:
         return

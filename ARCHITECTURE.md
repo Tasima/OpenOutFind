@@ -180,7 +180,14 @@ records `find --json` prints. **`should_stop` is the host's own deadline**, aske
 `run_job` before every action — a `True` ends the run as `Ctrl-C` does, `goal_unreached`
 with the rows standing — so a host enforces a verdict budget or a clock without signalling
 its own process. **One store per process**: Django reads its settings once, so the first
-`setup` fixes the store. The configuration is the environment, as for the CLI.
+`setup` fixes the store — and one exclude list per process, read from every thread (a
+contextvar, as it was, read empty in a thread other than the one that set it, and delivered
+excluded people again). The configuration is the environment, as for the CLI. A blank `brief`
+is `bad_config`, raised before `check_ready` runs (`brief.validate`; `adopt` refuses it too).
+**Every expected stop after that is a `JobResult`**: `_work_to_goal` ends with a generic
+`except OpenOutFindError`, after the handlers whose subclasses need their own shape, so
+`unanchored`, `buyer_unclear` and a `bad_config` found mid-run fill `stopped_because`, `detail`
+and `payload` with the rows standing — and the CLI writes its run object for them.
 
 ## The Output Contract (`core/management/base.py`, `core/errors.py`)
 
@@ -860,7 +867,7 @@ email, first_name, last_name, company, title, website, linkedin_url, reason, lea
 ```
 
 **`find --exclude PATH` narrows it** (`core/exclude.py`): a file of LinkedIn URLs, one per line,
-loaded into a contextvar and read at exactly two points — `lead_records()` (so the print, `find 0`
+held as process-wide state (every thread reads it) and read at exactly two points — `lead_records()` (so the print, `find 0`
 and the goal count all drop the listed leads) and `qualify.fetch_qualification_candidates()` plus
 the `--agent-qualify` resume (so a listed lead is never put up for a verdict; a pending row naming
 one is deleted rather than resumed). `normalize_linkedin_url` is the hub's function verbatim —

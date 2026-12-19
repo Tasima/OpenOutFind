@@ -58,20 +58,22 @@ def find(count: int, *, brief: str | None = None,
          should_stop: Callable[[], bool] | None = None):
     """Find *count* more leads, as ``outfind find`` does: the job's ``JobResult``.
 
-    *brief* replaces the store's judging rules, as ``--brief`` does. *should_stop* is
-    asked before every action; ``True`` ends the run with the rows produced standing
-    (``goal_unreached``). A configuration that can't run raises ``OpenOutFindError``
-    before any work; a provider's refusal ends the run and names itself in
-    ``stopped_because``.
+    *brief* replaces the store's judging rules, as ``--brief`` does; a blank one is
+    ``bad_config``, raised before anything else runs. *should_stop* is asked before every
+    action; ``True`` ends the run with the rows produced standing (``goal_unreached``). A
+    configuration that can't run raises ``OpenOutFindError`` before any work; any expected
+    stop after that — a provider's refusal, ``unanchored``, ``buyer_unclear`` — ends the run
+    and names itself in ``stopped_because``, with the rows produced standing.
     """
     from openoutfind.core.config import SiteConfig
     from openoutfind.core.job import Goal, run_job
+    from openoutfind.core.pipeline.brief import adopt, validate
     from openoutfind.core.readiness import check_ready
 
+    if brief is not None:
+        brief = validate(brief)
     check_ready()
     if brief is not None:
-        from openoutfind.core.pipeline.brief import adopt
-
         adopt(brief)
     return run_job(SiteConfig.load(), Goal(count), should_stop=should_stop)
 
