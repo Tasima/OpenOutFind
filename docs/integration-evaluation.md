@@ -38,7 +38,7 @@ prediction.
     Lead Finder searches were used up on 2026-12-15.
 - **Lead Finder is no longer free.** BetterContact's API docs charge **0.1 credit per lead
   returned**, each page billed on its own; a search that matches nothing is free (verified,
-  2026-12-18). The repo still says discovery is "billed nothing" (see *Follow-ups*).
+  2026-12-18). The repo said discovery was "billed nothing" until FORK.md change 23 (2026-12-19).
 - **The hub receives more than the note says.** With a hub token, every discovery page goes to
   `hub.openoutreach.app`, with or without `--emails`: people's profile fields, embedding vectors and
   employer records (verified). A Zimbabwean campaign passes every gate.
@@ -348,8 +348,8 @@ up (`docs/testing.md`, FORK.md change 14). So no search was sent. A paid plan li
 - how the address path treats `Harare, Zimbabwe` against `Harare Province, Zimbabwe`;
 - whether African rows carry a headline, company tags, a size band and a state.
 
-Note that `credit_balance()` floors the balance to a whole number (`enrichment/bettercontact.py:244`),
-so a 0.1-credit charge never shows in `status`. Read `credits_left` raw.
+`credit_balance()` floored the balance to a whole number until FORK.md change 23 (2026-12-19), so a
+0.1-credit charge never showed in `status`; it is a float now.
 
 ## What leaves the machine
 
@@ -513,23 +513,26 @@ Two more:
 
 1. ~~**Validate the country against BetterContact's taxonomy**~~ Done 2026-12-18 (FORK.md
    change 21).
-2. **Lead Finder billing.** The cost model prices a search at time alone
-   (`core/ml/calibration.py:221-227`). README, ARCHITECTURE.md, CLAUDE.md, `docs/configuration.md` and
-   `core/config.py:88` all say discovery is free. Whether discovery spend becomes opt-in, like
-   `--emails`, is a design decision. It needs the paid-plan probe above to confirm the charge first.
-3. **`credit_balance()` floors** the balance, hiding 0.1-credit charges
-   (`enrichment/bettercontact.py:244`).
-4. **A 404 on a Lead Finder poll** can mean the search was dropped because the balance ran out
-   (BetterContact docs). The code reads it as `provider_rejected` and kills the search
-   (`enrichment/bettercontact.py:399-412`).
+2. **Lead Finder billing.** ~~The docs say discovery is free~~ and ~~nothing reads what a search
+   is charged~~: done 2026-12-19 (FORK.md change 23). Every claim now says 0.1 credit per lead
+   returned, per BetterContact's docs, not measured here, and each search's `credits_consumed` is
+   metered (`meter.SEARCH_CREDITS`, `SEARCH_CREDITS_PER_LEAD`). **Still open:** the cost model prices
+   a search at time alone (`calibration.search_cost`), and whether discovery spend becomes opt-in,
+   like `--emails`, is a design decision. It needs the paid-plan probe above to confirm the charge.
+3. ~~**`credit_balance()` floors** the balance, hiding 0.1-credit charges~~ Done 2026-12-19 (FORK.md
+   change 23): it is a float, and `add_credits` fires below one lookup's price.
+4. ~~**A 404 on a Lead Finder poll** is read as `provider_rejected` and kills the search~~ Done
+   2026-12-19 (FORK.md change 23): a poll 404 reads the balance, and is `provider_out_of_credits`
+   below 0.1 credit, otherwise `provider_unavailable`, which leaves no trace.
 5. **The library**:
-   - return `unanchored` and `buyer_unclear` in the `JobResult`;
-   - refuse `brief=""`;
-   - make `exclude()` process-wide;
-   - decide whether `find()` should expose `buy_addresses`.
-6. **A hub switch** (`OPENOUTFIND_HUB=off`), rather than relying on "no email and no token" or a
-   localhost sink.
-7. **Drop the stale `griffe<2` pin.**
+   - ~~return `unanchored` and `buyer_unclear` in the `JobResult`~~;
+   - ~~refuse `brief=""`~~;
+   - ~~make `exclude()` process-wide~~ — these three done 2026-12-19 (FORK.md change 24);
+   - **still open:** decide whether `find()` should expose `buy_addresses`.
+6. ~~**A hub switch** (`OPENOUTFIND_HUB=off`), rather than relying on "no email and no token" or a
+   localhost sink.~~ Done 2026-12-18 (FORK.md change 22, `d9fe0ec`): `OPENOUTFIND_HUB_URL=off`.
+7. ~~**Drop the stale `griffe<2` pin.**~~ Done 2026-12-19 (FORK.md change 26): `import pydantic_ai`
+   works in a clean install that resolves griffe 2.
 8. **Upstream `0da3a2d`** (the belief kept between runs), relevant to a long-lived host process.
 
 ## Sources

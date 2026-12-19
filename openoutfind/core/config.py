@@ -14,8 +14,8 @@ value rather than whether it is a secret:
   * the walk's nodes and vocabulary — measured, `core/models.py`
   * the invented ideal leads — LLM-written once and permanent, and they are *leads*, so
     they are `Lead` rows carrying `synthetic=True` (`core/pipeline/icp.py`)
-  * the ICP size band — written onto the query nodes it rides, where it is part of the
-    query that was actually fired
+  * the ICP size band — written onto every ``Search`` it rides, where it is part of the
+    search that was actually fired
   * the operator — identity, a `User` row written once, because a renamed variable must
     not rename the person a campaign belongs to
 

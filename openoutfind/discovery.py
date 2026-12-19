@@ -37,7 +37,7 @@ Seniority = Literal[
 ]
 LEAD_SENIORITIES = get_args(Seniority)
 
-# The fields a query node may add keywords to — the search axes.
+# The fields a search (`terms.Terms`) may hold keywords in — the search axes.
 #
 # Every one is **verified to steer** (2026-07-16, re-confirmed 2026-07-28 with a
 # nonsense control). Three fields that used to be here are gone, each for its own
