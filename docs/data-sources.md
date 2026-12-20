@@ -143,7 +143,9 @@ per lead returned, each page billed on its own, and nothing for a search that ma
 finished body also carries `credits_consumed` and `credits_left`. `discovery.search` reads both,
 and the walk records the first as `meter.SEARCH_CREDITS` and `SEARCH_CREDITS_PER_LEAD`. Nothing
 gates on them yet. An account with no plan gets 10 searches of at most 25 leads, counted on every
-call, and then the 422 that `bettercontact._QUOTA_SPENT` reads as `provider_out_of_credits`. A
+call, and then the 422 that `bettercontact._QUOTA_SPENT` reads as `provider_out_of_credits`.
+Credits do not lift it: on 2026-12-21 an account holding 50 credits and no plan got that 422 on
+its first search, at no charge ([discovery-data-shape.md](discovery-data-shape.md) §11). A
 balance under 0.1 is a 402, and a poll that answers 404 can mean the search was dropped for lack
 of credit, so the code reads the balance then (`bettercontact._vanished_search`). None of this was
 measured here: the account checked on 2026-12-18 had no plan and its free searches were spent.

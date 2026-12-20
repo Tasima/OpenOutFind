@@ -482,7 +482,9 @@ These are what the operator fills in, not prompts, but they promise things about
 
 - **Billing.** BetterContact bills Lead Finder 0.1 credit per lead returned (its docs, not
   measured here), and nothing for an empty search. An account with no plan gets 10 searches of
-  at most 25 leads. The walk still prices a search at its wall time alone
+  at most 25 leads. **Lead Finder is gated on the plan, not the balance** (measured 2026-12-21,
+  §11): an account holding 50 credits but no plan, its free searches spent, is refused every
+  search with the quota 422, so a balance read is no proof a search can run. The walk still prices a search at its wall time alone
   (`calibration.search_cost`); whether to add credits is an open decision. `credit_balance()`
   reads `GET /api/v2/account` → `credits_left` as a float.
 - **Rate.** 15 requests a minute per process (§4.1). A search costs about three requests (a
@@ -526,7 +528,15 @@ Not written down anywhere before this page:
 - that anchors carry no seniority (§9.2);
 - each prompt's tie to the source (§9).
 
-**Still unmeasured.** Each needs a live probe and costs credits, so none was run:
+**Measured 2026-12-21: credits do not unlock Lead Finder.** A probe of nine small searches (at
+most 58 rows, capped at 10 credits) was written to settle the questions below. `GET /account`
+read a balance of 50 credits, and the first search (title `vice president`, US, `limit` 10) came
+back as HTTP 422, "You are out of free lead finder requests. Please upgrade your plan to continue
+using this feature." The balance read 50 again afterwards: the refusal cost nothing. So on an
+account with no plan, Lead Finder is closed whatever the balance, and `status` can show credits
+while every search fails with `provider_out_of_credits`. The rest of the probe did not run.
+
+**Still unmeasured.** Each needs a live probe on an account with a Lead Finder plan:
 
 1. **Which seniority words rows carry.** The filter takes the 12 values. The test fixtures report
    `Head`, `Founder` and `director`, and `Terms.matches` compares for equality. But
