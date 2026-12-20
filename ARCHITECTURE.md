@@ -40,6 +40,8 @@ wiring points (the cycle's hierarchy).
 
 What discovery and the email finder read from their providers, field by field, and what a
 different contact or data source would have to supply: [`docs/data-sources.md`](docs/data-sources.md).
+The full discovery contract (every row field and its readers, the request and answer schemas, and
+what each prompt template assumes about the data): [`docs/discovery-data-shape.md`](docs/discovery-data-shape.md).
 
 **What used to be here.** An `emails` app carried Mailbox, SMTP/IMAP, the mail log, the sender,
 the three send guards and two pipeline steps; `core` carried the outreach agent and the sending

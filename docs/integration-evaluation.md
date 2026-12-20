@@ -412,7 +412,9 @@ places outside the client.
   (`keyword_guess.COUNTS_MEAN`).
 - **LinkedIn URL is identity.**
 
-`docs/data-sources.md` section 3 has the detail.
+`docs/data-sources.md` section 3 has the detail, and
+[discovery-data-shape.md](discovery-data-shape.md) the full contract a Tier A source must meet,
+prompt templates included.
 
 ### A seam, sketched
 
