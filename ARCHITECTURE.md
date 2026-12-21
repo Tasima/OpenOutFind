@@ -265,7 +265,8 @@ What a program depends on, and the reason both exist as one place rather than a 
   apart. **The balance is read only for BetterContact's own `LEAD_FINDER_URL`**: a poll 404 from a
   custom discovery source (`OPENOUTFIND_LEAD_FINDER_URL`) is `provider_unavailable` with no
   `GET /account`, since the key on that session is the custom source's and must never reach
-  BetterContact.
+  BetterContact. Every refusal names who gave it (`_provider_for`): BetterContact on its own
+  domain, otherwise `the custom discovery source (<host>)`, under the same error types.
 - **A 429 is backed off, never retried at speed** — their docs warn that a client which keeps firing
   can get the *account* blocked. The backoff is `urllib3.Retry` mounted on the session
   (`_RETRY`: 5 attempts, `backoff_factor=5` doubling, `backoff_max=120`, `respect_retry_after_header`

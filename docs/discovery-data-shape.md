@@ -532,7 +532,8 @@ These are what the operator fills in, not prompts, but they promise things about
   backed off as BetterContact's is. One answer in §4.3 differs: **a 404 on a poll is
   `provider_unavailable` and no balance is read.** `_vanished_search` runs only for
   `LEAD_FINDER_URL`, so `GET /account` never carries a custom key to BetterContact. Other
-  refusals keep their types, and their messages still say "BetterContact".
+  refusals keep their types, and their messages name the source by host,
+  `the custom discovery source (<host>)` (`bettercontact._provider_for`, FORK.md change 33).
 
 ## 11. Gaps this page closed, and what is still unmeasured
 

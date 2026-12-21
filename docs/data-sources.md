@@ -250,7 +250,9 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
   `discovery: custom source <host>`. The paid email lookup is unchanged and still needs its own
   finder key. The adapter's requests take no place in BetterContact's request budget
   (`bettercontact._budgeted`, FORK.md change 32), so its searches go at the poll's own pace; a
-  429 from it is still backed off.
+  429 from it is still backed off. Its refusals name it, `the custom discovery source (<host>)`,
+  under the same error types as BetterContact's (`bettercontact._provider_for`, FORK.md change
+  33).
 - **Nothing reaches the hub while a custom source is set.** With `OPENOUTFIND_LEAD_FINDER_URL` set,
   `discover.harvest` stores the rows and calls neither `share_profiles` nor `share_companies`,
   whatever `OPENOUTFIND_HUB_URL` says (`discovery.is_custom_source`, read from the environment

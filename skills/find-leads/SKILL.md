@@ -281,7 +281,7 @@ is a stable string worth branching on:
 | `not_initialized` | No pipeline at this database yet. | `outfind check` |
 | `onboarding_incomplete` | The run was not given everything it needs. | The message names every missing variable; `outfind status` does too. |
 | `no_credential` | The configured email finder has no key (BetterContact, or Apollo when `OPENOUTFIND_EMAIL_FINDER=apollo`). Seen in `status`'s `blocked` and from a lookup; a `find` with no BetterContact key at all stops as `onboarding_incomplete`. | Configure the finder's key. |
-| `provider_auth` | The key was rejected. | Do not retry; the key is wrong. |
+| `provider_auth` | The key was rejected. The message names who refused it: BetterContact, or `the custom discovery source (<host>)`, whose key is `OPENOUTFIND_LEAD_FINDER_KEY`. | Do not retry; the key is wrong. |
 | `provider_out_of_credits` | Credits exhausted (402), the plan's quota used up — a 422 saying "out of free lead finder requests … upgrade your plan" — or a search dropped mid-poll (a 404) with less than one lead's 0.1 credit left. | Read the message. Searches are billed per lead returned, so an empty balance stops discovery as well as addresses; `find 0` still prints what the store holds. Top up, or wait for the quota to reset. |
 | `provider_rate_limited` | 429. | Back off. **Never retry at speed** — the provider's docs say that can block the account. |
 | `provider_unavailable` | Provider unreachable at all (5xx, network), or a search dropped mid-poll (a 404) while the balance still pays for a lead. | Transient; retry later. |

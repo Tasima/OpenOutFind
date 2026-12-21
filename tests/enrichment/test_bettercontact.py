@@ -395,6 +395,79 @@ class TestRequestBudget:
         assert bettercontact._budgeted(url) is counted
 
 
+# ── a refusal names who answered ──────────────────────────────────────
+
+ADAPTER_NAME = "the custom discovery source (127.0.0.1)"
+
+
+def _refusal(status_code, text=""):
+    resp = _response({}, status_code=status_code)
+    resp.text = text
+    return resp
+
+
+class TestWhoAnswered:
+    """A custom source's refusal names that source, so it does not send the operator to a
+    BetterContact key or wallet nobody asked; BetterContact's own still name BetterContact.
+    The ``ErrorType`` is the contract and is the same either way."""
+
+    REFUSALS = [
+        (_refusal(401), ErrorType.PROVIDER_AUTH, "rejected the API key (401)"),
+        (_refusal(402), ErrorType.PROVIDER_OUT_OF_CREDITS, "says the credits are exhausted (402)"),
+        (_refusal(422, "You are out of free lead finder requests"),
+         ErrorType.PROVIDER_OUT_OF_CREDITS, "says the quota is used up (HTTP 422)"),
+        (_refusal(422, "bad filter"), ErrorType.PROVIDER_REJECTED,
+         "refused the request (HTTP 422): bad filter"),
+        (_refusal(302), ErrorType.PROVIDER_UNAVAILABLE, "redirected the call (HTTP 302)"),
+    ]
+
+    @pytest.mark.parametrize("url,who", [
+        (f"{ADAPTER}/r1", ADAPTER_NAME),
+        (f"{LEAD_FINDER_URL}/r1", "BetterContact"),
+    ], ids=["custom-source", "lead-finder"])
+    @pytest.mark.parametrize("resp,error_type,says", REFUSALS,
+                             ids=["401", "402", "quota-422", "rejected-422", "302"])
+    def test_each_refusal_names_who_gave_it(self, url, who, resp, error_type, says):
+        session = _fake_session(get=MagicMock(return_value=resp))
+        with pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact._request(session, "GET", url)
+
+        assert str(exc.value).startswith(f"{who} {says}")
+        assert exc.value.error_type == error_type
+
+    def test_a_custom_source_rate_limiting_through_the_backoff_is_named(self):
+        get = MagicMock(side_effect=requests.exceptions.RetryError("429s"))
+        with pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact._request(_fake_session(get=get), "GET", f"{ADAPTER}/r1")
+
+        assert str(exc.value).startswith(f"{ADAPTER_NAME} rate-limited this client")
+        assert exc.value.error_type == ErrorType.PROVIDER_RATE_LIMITED
+
+    @pytest.mark.parametrize("post,says", [
+        (MagicMock(return_value=_response({})), "returned no request id"),
+        (MagicMock(side_effect=requests.ConnectionError("refused")), "unreachable: refused"),
+    ], ids=["no-request-id", "connection-refused"])
+    def test_a_custom_sources_search_failures_name_it(self, post, says):
+        with _patch_session(post=post), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("adapter-token", ADAPTER, {}, first_poll_s=0)
+
+        assert str(exc.value) == f"{ADAPTER_NAME} {says}"
+        assert "BetterContact" not in str(exc.value)
+
+    @pytest.mark.parametrize("url,who", [
+        (LEAD_FINDER_URL, "BetterContact"),
+        ("https://api.bettercontact.rocks/v3/lead_finder/async", "BetterContact"),
+        (ADAPTER, ADAPTER_NAME),
+        ("https://adapter.example.org:8443/api/v2/lead_finder/async",
+         "the custom discovery source (adapter.example.org)"),
+        # The host alone: credentials in the URL never reach a message.
+        ("https://user:secret@adapter.example.org/lf",
+         "the custom discovery source (adapter.example.org)"),
+    ])
+    def test_the_name_is_bettercontact_on_its_domain_and_the_host_elsewhere(self, url, who):
+        assert bettercontact._provider_for(url) == who
+
+
 # ── the provider's refusals are three different things ────────────────
 
 class TestRefusals:
