@@ -248,11 +248,13 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
   (`config.discovery_configured`, read by `discover.discover`). `check_ready` logs
   `discovery: custom source <host>`. The paid email lookup is unchanged and still needs its own
   finder key.
-- **A custom source's pages never go to the hub.** With `OPENOUTFIND_LEAD_FINDER_URL` set,
+- **Nothing reaches the hub while a custom source is set.** With `OPENOUTFIND_LEAD_FINDER_URL` set,
   `discover.harvest` stores the rows and calls neither `share_profiles` nor `share_companies`,
   whatever `OPENOUTFIND_HUB_URL` says (`discovery.is_custom_source`, read from the environment
   inside `harvest`). Lead Finder's pages are still shared, under the gates in
-  [discovery-data-shape.md](discovery-data-shape.md) §10. This does not cover the address
-  lookup: `resolve` still asks the hub for an address by the lead's LinkedIn URL before the paid
-  finder, and `contribute` gives a paid hit back with that URL. To keep a custom source's
-  people off the hub entirely, set `OPENOUTFIND_HUB_URL=off` as well (FORK.md change 22).
+  [discovery-data-shape.md](discovery-data-shape.md) §10. The address lookup is covered too
+  (FORK.md change 31): `contacts.service.hub_enabled` is false while the URL is set, exactly as
+  under `OPENOUTFIND_HUB_URL=off`, so `resolve` never asks the hub by a lead's LinkedIn URL,
+  `contribute` gives nothing back and no operator email is registered. That holds for a lead
+  BetterContact found before the switch too, since a lead keeps no record of its source; the
+  paid finder answers every lookup alone.

@@ -47,7 +47,7 @@ prediction.
   The cheapest route to other data is feeding rows straight to the qualifier (Tier C below), not a
   new search source. **Since 2026-12-21 discovery's address and key are configurable** (FORK.md
   change 30), so a Tier A source behind a Lead-Finder-shaped adapter plugs in with no seam, and
-  its pages never go to the hub. The operator chose `linkedin_scraper` as that source, run
+  the hub is off while it is set (change 31). The operator chose `linkedin_scraper` as that source, run
   locally (*Q3* below).
 
 ## Q1. Installing it and getting data back
@@ -358,7 +358,7 @@ up (`docs/testing.md`, FORK.md change 14). So no search was sent. A paid plan li
 
 | Recipient | What | When |
 |:--|:--|:--|
-| The hub (`hub.openoutreach.app`, or `OPENOUTFIND_HUB_URL`) | **Every Lead Finder page**, rows dropped for no headline included: LinkedIn URL, searched country, name, headline, title, seniority, industry, location, employer name, domain and industry, and a 384-number vector of the profile. Also one record per employer: description, tags, size band, headquarters and a vector. **Never a custom source's page** (`OPENOUTFIND_LEAD_FINDER_URL`, FORK.md change 30) | On every harvest of a Lead Finder page, **with or without `--emails`**, whenever a hub token is in hand and the searched country and the operator's country are outside the EEA/UK/CH (`core/pipeline/discover.py:harvest`, `contacts/service.py:169-223`) |
+| The hub (`hub.openoutreach.app`, or `OPENOUTFIND_HUB_URL`) | **Every Lead Finder page**, rows dropped for no headline included: LinkedIn URL, searched country, name, headline, title, seniority, industry, location, employer name, domain and industry, and a 384-number vector of the profile. Also one record per employer: description, tags, size band, headquarters and a vector. **Nothing at all while a custom source is set** (`OPENOUTFIND_LEAD_FINDER_URL`: no page, lookup, give-back or registration, FORK.md changes 30 and 31) | On every harvest of a Lead Finder page, **with or without `--emails`**, whenever a hub token is in hand and the searched country and the operator's country are outside the EEA/UK/CH (`core/pipeline/discover.py:harvest`, `contacts/service.py:169-223`) |
 | The hub | A lead's LinkedIn URL (`resolve`) | Only with `--emails`, and with no jurisdiction gate (`contacts/service.py:81-97`) |
 | The hub | URL, country and found email (`contribute`) | After a BetterContact hit, never after an Apollo one. This can happen in a later run without `--emails`, when an earlier run's lookup finishes |
 | The hub | The operator email and build sha (`register`) | When the email first lands on the store, and at the end of every CLI `find` |
@@ -491,11 +491,11 @@ How the fork meets that condition (FORK.md change 30):
 - With the URL set, `harvest` never calls `share_profiles` or `share_companies`, whatever
   `OPENOUTFIND_HUB_URL` says, so no page or employer from it is shared.
 - A poll 404 from the adapter is an outage, and BetterContact's balance is not read for it.
-
-**What the condition still needs from the operator.** The page switch does not cover the address
-lookup. `resolve` asks the hub for an address by each lead's LinkedIn URL before the paid finder,
-and `contribute` gives a paid hit back with it. Run with `OPENOUTFIND_HUB_URL=off` to keep the
-scraped people entirely off the hub (FORK.md change 22).
+- With the URL set the hub is off for the whole run (FORK.md change 31), as under
+  `OPENOUTFIND_HUB_URL=off`: `resolve` never asks it for an address by a lead's LinkedIn URL,
+  `contribute` gives nothing back and no operator email is registered. The operator chose this
+  over leaving the lookup to `OPENOUTFIND_HUB_URL=off`, so the condition needs nothing more from
+  them.
 
 **Whichever tier, these change in the same PR:** a FORK.md row, CLAUDE.md, ARCHITECTURE.md,
 `docs/data-sources.md`, `skills/find-leads/SKILL.md`, and a source-`INTERFACE` test mirroring
@@ -561,9 +561,8 @@ Two more:
    works in a clean install that resolves griffe 2.
 8. ~~**Upstream `0da3a2d`** (the belief kept between runs), relevant to a long-lived host process.~~
    Pulled 2026-12-19 with `a8ba128` on `sync/upstream-2026-12-18` (FORK.md change 28).
-9. **A custom source and the address lookup** (from FORK.md change 30). `resolve` and `contribute`
-   still send a custom-source lead's LinkedIn URL to the hub unless `OPENOUTFIND_HUB_URL=off`.
-   Whether a custom source should switch those off too, or force the hub off outright, is open.
+9. ~~**A custom source and the address lookup.**~~ Done 2026-12-21 (FORK.md change 31): a
+   custom source switches the whole hub off, `resolve` and `contribute` included.
 10. **A custom source and the request budget.** Every discovery request, a custom source's
     included, takes a place in BetterContact's per-process budget of 15 a minute
     (`bettercontact._BUDGET`), which slows a local adapter for no reason. Exempting a custom URL is

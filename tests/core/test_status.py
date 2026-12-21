@@ -242,9 +242,15 @@ def test_the_hub_key_names_the_configured_hub(site_config, configured, has_key, 
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("off", [
+    {"hub_url": "off"},
+    # A custom discovery source switches the hub off as well (`contacts.service.hub_enabled`).
+    {"lead_finder_url": "http://127.0.0.1:8765/api/v2/lead_finder/async",
+     "lead_finder_key": "adapter-token"},
+], ids=["hub-url-off", "custom-source"])
 def test_a_hub_switched_off_is_reported_off_and_never_asked(site_config, configured, has_key,
-                                                            balance, configure):
-    configure(hub_url="off", contacts_api_token="tok")
+                                                            balance, configure, off):
+    configure(contacts_api_token="tok", **off)
 
     with balance(value=40), patch("openoutfind.contacts.service.requests") as requests:
         document = status_module.build_status()

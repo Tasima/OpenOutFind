@@ -3,8 +3,10 @@
 give back what we find.
 
 Best-effort calls; a missing token or an outage degrades to a no-op and never
-breaks outreach. Three give back: ``contribute`` sends a resolved address,
-``share_profiles`` sends every row of a discovery page, and ``share_companies`` the
+breaks outreach. ``OPENOUTFIND_HUB_URL=off``, or a custom discovery source, makes every
+one of them a no-op that sends nothing (``hub_enabled``). Three give back:
+``contribute`` sends a resolved address, ``share_profiles`` sends every row of a
+discovery page, and ``share_companies`` the
 page's distinct employers. The store caches ``public_identifier -> email`` so the network's
 paid + harvested resolutions lower everyone's BetterContact spend as coverage grows.
 
@@ -58,9 +60,19 @@ ORIGIN_PROFILE_INFO = "profile_info"  # 1st-degree contact-info overlay
 
 
 def hub_enabled(config: SiteConfig | None = None) -> bool:
-    """Whether this run may talk to a hub at all — ``False`` under ``OPENOUTFIND_HUB_URL=off``."""
+    """Whether this run may talk to a hub at all — ``False`` under ``OPENOUTFIND_HUB_URL=off``,
+    and whenever discovery searches a custom source (``discovery.is_custom_source``).
+
+    The second is the operator's condition for running one: nothing it returns reaches a
+    hub, and that is more than its pages (``discover.harvest``). A lookup sends the lead's
+    LinkedIn URL, a contribution sends it with the address, and registering sends the
+    operator's email. A lead keeps no record of which source found it, so the hub goes off
+    for the whole run — a lead BetterContact found before the switch included.
+    """
+    from openoutfind.discovery import is_custom_source
+
     config = config or SiteConfig.load()
-    return config.hub_url.strip().lower() != HUB_OFF
+    return config.hub_url.strip().lower() != HUB_OFF and not is_custom_source(config)
 
 
 def token_in_hand(config: SiteConfig, *, mint: bool = True) -> str:
@@ -406,28 +418,27 @@ def _send(path: str, body: dict, lead=None,
 
 def hub_url(config: SiteConfig | None = None) -> str:
     """The hub this run talks to: `OPENOUTFIND_HUB_URL`, upstream's when blank, or
-    ``"off"`` when the variable switches the hub off (nothing is sent anywhere then).
+    ``"off"`` when the hub is off (``hub_enabled``: the variable says so, or discovery
+    searches a custom source) — nothing is sent anywhere then.
 
     A set value must be an https URL (a path prefix is kept, a trailing ``/`` dropped),
     or http to this machine — the bearer token and the operator's email ride every hub
     call (``config.is_safe_url``); anything else is ``bad_config`` rather than a quiet
-    fallback to the default, since the value decides where every shared page goes.
+    fallback to the default, since the value decides where every shared page goes. That
+    holds under a custom source too: the value is used the day the source is unset.
     """
     config = config or SiteConfig.load()
     value = config.hub_url
-    if not value:
-        return DEFAULT_HUB_URL
-    if not hub_enabled(config):
-        return HUB_OFF
-
-    if not is_safe_url(value):
+    if value and value.strip().lower() != HUB_OFF and not is_safe_url(value):
         raise OpenOutFindError(
             ErrorType.BAD_CONFIG,
             f"{variable_for('hub_url')}={value!r} — set an https URL (http only for "
             "localhost), with no query, 'off' to share nothing, or leave it unset for "
             "the default hub.",
         )
-    return value.rstrip("/")
+    if not hub_enabled(config):
+        return HUB_OFF
+    return value.rstrip("/") if value else DEFAULT_HUB_URL
 
 
 def _endpoint(path: str) -> str:

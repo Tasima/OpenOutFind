@@ -165,7 +165,8 @@ class TestAGivenRunIsReady:
         with caplog.at_level(logging.INFO):
             readiness.check_ready()
 
-        assert "discovery: custom source 127.0.0.1" in caplog.text
+        assert "discovery: custom source 127.0.0.1 — the hub is off with it" in caplog.text
+        assert "contacts store: off" in caplog.text
 
     def test_bettercontacts_lead_finder_is_not_named(self, ready, caplog):
         import logging

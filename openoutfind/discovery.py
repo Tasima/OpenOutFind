@@ -53,7 +53,9 @@ def lead_finder_url(config: SiteConfig | None = None) -> str:
 def is_custom_source(config: SiteConfig | None = None) -> bool:
     """Whether discovery runs on a custom source rather than BetterContact's Lead Finder.
 
-    Nothing such a source returns is shared with a hub (``discover.harvest``).
+    Nothing such a source returns is shared with a hub (``discover.harvest``), and the hub
+    is off for the run: no lookup, contribution or registration either
+    (``contacts.service.hub_enabled``).
     """
     config = config or SiteConfig.load()
     return bool(config.lead_finder_url)

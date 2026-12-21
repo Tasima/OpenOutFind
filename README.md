@@ -7,7 +7,7 @@
 > or public), an LLM fallback chain (`OPENOUTFIND_AI_MODEL_2`, `_3`…), a configurable contacts store
 > (`OPENOUTFIND_HUB_URL`), typed provider refusals (`provider_rejected`, a spent quota read as
 > `provider_out_of_credits`), a custom discovery source in place of Lead Finder
-> (`OPENOUTFIND_LEAD_FINDER_URL`, whose pages are never shared with the hub) and a
+> (`OPENOUTFIND_LEAD_FINDER_URL`, which switches the hub off) and a
 > security-hardening pass, publishes its own image, and pulls from
 > upstream selectively. What differs from upstream,
 > and why, is in **[FORK.md](FORK.md)**; how to work on it is in **[CONTRIBUTING.md](CONTRIBUTING.md)**.

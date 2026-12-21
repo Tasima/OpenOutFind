@@ -161,15 +161,15 @@ def _check_hub_url() -> None:
 
 def _check_lead_finder_url() -> None:
     """Refuse a custom discovery source that is not https (or http to this machine), and
-    name the source when one is set — its pages are kept from the hub."""
+    name the source when one is set — the hub is off while it is (``hub_enabled``)."""
     from urllib.parse import urlsplit
 
     from openoutfind.discovery import is_custom_source, lead_finder_url
 
     url = lead_finder_url()
     if is_custom_source():
-        logger.info("discovery: custom source %s — no page it returns is shared with a hub",
-                    urlsplit(url).hostname)
+        logger.info("discovery: custom source %s — the hub is off with it: no lookup, "
+                    "address or page reaches one", urlsplit(url).hostname)
 
 
 # ── the model ─────────────────────────────────────────────────────

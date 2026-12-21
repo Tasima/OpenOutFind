@@ -42,7 +42,9 @@ def harvest(pages: list[tuple], country_code: str) -> int:
     **A custom source's pages are never given back** (``discovery.is_custom_source``,
     read from the environment here rather than passed in, so no caller can forget it):
     neither sharer is called, whatever ``OPENOUTFIND_HUB_URL`` says. Its rows are the
-    operator's own to use locally and nobody's to pass on.
+    operator's own to use locally and nobody's to pass on. The hub is off under one anyway
+    (``contacts.service.hub_enabled``); this guard is the page's own, so a change to that
+    switch cannot start sharing a custom source's pages.
     """
     from openoutfind.contacts.service import share_companies, share_profiles
     from openoutfind.core.db.leads import store_rows

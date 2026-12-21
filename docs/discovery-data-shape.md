@@ -496,10 +496,13 @@ These are what the operator fills in, not prompts, but they promise things about
   itself (`discovery.is_custom_source`, read from the environment inside `harvest`, so no caller
   can forget it), not a per-source `SHARES_PAGES` flag: any custom source is treated as one whose
   terms forbid sharing.
-- **What the switch does not cover.** It keeps pages and employers home. The address lookup
-  still meets the hub: `contacts.service.resolve` asks it for an address by the lead's
-  `profile_url` before the paid finder, and `contribute` gives a paid hit back with that URL.
-  `OPENOUTFIND_HUB_URL=off` stops both, and every other hub call (FORK.md change 22).
+- **The rest of the hub is off too** (FORK.md change 31). `contacts.service.hub_enabled` is
+  false while `OPENOUTFIND_LEAD_FINDER_URL` is set, as under `OPENOUTFIND_HUB_URL=off` (change
+  22): `resolve` never asks the hub for an address by a lead's `profile_url`, `contribute`
+  gives nothing back, no operator email is registered and `status` shows the hub `off`. A lead
+  keeps no record of which source found it, so this covers the whole run, not the source's
+  leads alone. `harvest`'s own guard stays, so a change to that switch cannot start sharing a
+  custom source's pages.
 - **What gates the sharing of Lead Finder's pages.**
   - Off when the operator is in the EEA/UK/CH.
   - Off when the page was searched in the EEA/UK/CH, or in no named country.
