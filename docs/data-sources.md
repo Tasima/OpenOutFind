@@ -165,7 +165,7 @@ answers in the same cases:
 | An empty page, a page at or past the count, or page 50 | The bottom of that search. It is not paged again |
 | 401 | `provider_auth`. The run ends |
 | 402, or a 4xx whose body says the quota or plan is used up (`bettercontact._QUOTA_SPENT`; Lead Finder sends a 422 for this) | `provider_out_of_credits`. The run ends. Reading it as a refused search would mark every search dead |
-| 404 on a poll | The balance is read (`_vanished_search`). Under one lead's 0.1 credit it is `provider_out_of_credits` and the run ends; otherwise, or if the balance can't be read, an outage. Never `provider_rejected` |
+| 404 on a poll | From Lead Finder, the balance is read (`_vanished_search`): under one lead's 0.1 credit it is `provider_out_of_credits` and the run ends; otherwise, or if the balance can't be read, an outage. From a custom source (`OPENOUTFIND_LEAD_FINDER_URL`), an outage, and no balance is read, so its key never reaches BetterContact. Never `provider_rejected` |
 | Any other 4xx | `provider_rejected`. That one search is dead |
 | 429 | Retried with backoff (`bettercontact._RETRY`); `provider_rate_limited` once the retries run out |
 | A redirect | Refused, so the key is not sent to another host |
@@ -227,18 +227,32 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
 
 - **Only the email finder:** write one module that takes a LinkedIn URL and returns an email, a
   verification status and, ideally, first and last name, and wire it in as above.
-- **Discovery:** the cheapest route is an adapter that answers `discovery.search` in Lead
-  Finder's shape: it takes the four filters and the headcount band in the values above, matches
-  text the way section 3 describes, returns rows under the field names and value shapes above,
-  pages by `limit`/`offset`, reports a total count at offset 0, and answers empty pages and
-  refusals as the table in *What an answer means* expects. Then the walk, the qualifier and the
-  export run unchanged. Without the four filter types, the search model in `walk.py`,
-  `compose.py` and `belief.py` needs reworking, not just the client. Without a total count the
-  walk still runs, but on its prior alone, and an empty page 1 always reads as dead
+- **Discovery:** the cheapest route is an adapter that speaks Lead Finder's API: it takes the
+  four filters and the headcount band in the values above, matches text the way section 3
+  describes, returns rows under the field names and value shapes above, pages by
+  `limit`/`offset`, reports a total count at offset 0, and answers empty pages and refusals as
+  the table in *What an answer means* expects. Then the walk, the qualifier and the export run
+  unchanged. Without the four filter types, the search model in `walk.py`, `compose.py` and
+  `belief.py` needs reworking, not just the client. Without a total count the walk still runs,
+  but on its prior alone, and an empty page 1 always reads as dead
   ([discovery-data-shape.md](discovery-data-shape.md) §8 has the detail, and §9 what each prompt
   template would need changed).
-- **Whatever the source, its pages go to the hub.** `discover.harvest` gives every page to the
-  hub (`share_profiles`, `share_companies`) whenever a hub token is in hand, with no check on
-  where the rows came from. A new source needs a switch of its own, off unless its terms allow
-  sharing, as a finder has `CONTRIBUTES`. [integration-evaluation.md](integration-evaluation.md)
-  sketches a discovery seam.
+- **Pointing discovery at the adapter** (FORK.md change 30): `OPENOUTFIND_LEAD_FINDER_URL` is its
+  submit URL (the polls go to `<url>/<request_id>`) and `OPENOUTFIND_LEAD_FINDER_KEY` the key it
+  checks in `X-API-Key`. The URL must be `https://`, or `http://` to `localhost`, `127.0.0.1` or
+  `[::1]`, with no query or fragment, else `bad_config` (`discovery.lead_finder_url`). The two
+  come together: with either set, readiness asks for both instead of
+  `OPENOUTFIND_BETTERCONTACT_API_KEY` (`config.discovery_fields`), the walk sends the custom key
+  to the custom URL only (`config.discovery_key`), and the BetterContact key never goes there.
+  Discovery counts as configured with the BetterContact key or with the pair
+  (`config.discovery_configured`, read by `discover.discover`). `check_ready` logs
+  `discovery: custom source <host>`. The paid email lookup is unchanged and still needs its own
+  finder key.
+- **A custom source's pages never go to the hub.** With `OPENOUTFIND_LEAD_FINDER_URL` set,
+  `discover.harvest` stores the rows and calls neither `share_profiles` nor `share_companies`,
+  whatever `OPENOUTFIND_HUB_URL` says (`discovery.is_custom_source`, read from the environment
+  inside `harvest`). Lead Finder's pages are still shared, under the gates in
+  [discovery-data-shape.md](discovery-data-shape.md) §10. This does not cover the address
+  lookup: `resolve` still asks the hub for an address by the lead's LinkedIn URL before the paid
+  finder, and `contribute` gives a paid hit back with that URL. To keep a custom source's
+  people off the hub entirely, set `OPENOUTFIND_HUB_URL=off` as well (FORK.md change 22).

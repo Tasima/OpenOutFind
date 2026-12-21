@@ -199,6 +199,7 @@ def pipeline_summary(site_config, buy_addresses: bool = True) -> str:
     """
     from django.db.models import Count
 
+    from openoutfind.core.config import discovery_configured
     from openoutfind.crm.models import Deal
     from openoutfind.enrichment import bettercontact
 
@@ -214,10 +215,13 @@ def pipeline_summary(site_config, buy_addresses: bool = True) -> str:
     # nothing — and **every consequence it has**. The BetterContact key does two jobs
     # (Lead Finder discovery *and* paid enrichment), so losing it stops both. What it
     # does not stop is the free address sources: an address already on the lead and the
-    # hub's cache are both still read. Qualification has no gate — it always runs.
+    # hub's cache are both still read. Qualification has no gate — it always runs. A
+    # custom discovery source brings its own key, so then the paid lookup alone is lost.
     ranked = counts.get(DealState.READY_TO_FIND_EMAIL, 0)
 
-    if not bettercontact.is_configured():
+    if not bettercontact.is_configured() and discovery_configured(site_config):
+        held = " · no BetterContact key, so free address sources only"
+    elif not bettercontact.is_configured():
         held = " · no BetterContact key, so no new discovery and free address sources only"
     elif not buy_addresses and ranked:
         held = f" · {ranked} ranked but addresses not requested — add --emails to buy them"

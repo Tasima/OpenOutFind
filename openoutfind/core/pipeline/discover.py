@@ -38,10 +38,16 @@ def harvest(pages: list[tuple], country_code: str) -> int:
     grows with the round. Nothing is embedded twice: the stored people's vectors go out as
     they are, and what only the hub needs (dropped rows, employers) is embedded once a
     round, however many pages carry it.
+
+    **A custom source's pages are never given back** (``discovery.is_custom_source``,
+    read from the environment here rather than passed in, so no caller can forget it):
+    neither sharer is called, whatever ``OPENOUTFIND_HUB_URL`` says. Its rows are the
+    operator's own to use locally and nobody's to pass on.
     """
     from openoutfind.contacts.service import share_companies, share_profiles
     from openoutfind.core.db.leads import store_rows
     from openoutfind.core.models import PageLead
+    from openoutfind.discovery import is_custom_source
 
     accepted = {page: _accepted(rows) for page, rows in pages}
     leads, created = store_rows([row for rows in accepted.values() for row in rows],
@@ -53,6 +59,9 @@ def harvest(pages: list[tuple], country_code: str) -> int:
          for lead in _leads_of(rows, by_url)
          if not (lead.marked or lead.synthetic)],
         ignore_conflicts=True)
+
+    if is_custom_source():
+        return created
 
     vectors = {lead.profile_text: lead.embedding_array for lead in leads
                if lead.embedding is not None}
@@ -89,13 +98,14 @@ def discover(site_config, qualifier=None) -> bool:
     a search that matches nobody. ``qualifier`` scores the store's people, which is what
     the frontier is valued on; without one, only judged people count.
 
-    Two gates: no finder key means the index can't be reached, and no product or target
-    means there is nothing to write the initial population from.
+    Two gates: no discovery key — BetterContact's, or a custom source's URL and its own
+    key (``config.discovery_configured``) — means the index can't be reached, and no
+    product or target means there is nothing to write the initial population from.
     """
+    from openoutfind.core.config import discovery_configured
     from openoutfind.core.pipeline.walk import run_round
-    from openoutfind.enrichment import bettercontact
 
-    if not bettercontact.is_configured():
+    if not discovery_configured(site_config):
         return False
     if not (site_config.product_docs or site_config.campaign_target):
         return False

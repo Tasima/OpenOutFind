@@ -16,11 +16,10 @@ lead's own ``country_code`` (persisted at discovery), so there is no extra scrap
 from __future__ import annotations
 
 import logging
-from urllib.parse import urlsplit
 
 import requests
 
-from openoutfind.core.config import SiteConfig, variable_for
+from openoutfind.core.config import SiteConfig, is_safe_url, variable_for
 from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.operator import get_active_user
 from openoutfind.core.geo import is_eea_located, names_eea_country
@@ -35,10 +34,6 @@ DEFAULT_HUB_URL = "https://hub.openoutreach.app"
 # quiet is the absence of an email, and setting one later would start sharing every page.
 HUB_OFF = "off"
 _TIMEOUT_S = 30
-
-# Plain http is allowed only to this machine: the bearer token and the operator's email
-# ride every hub call, and http to any other host would hand both to the network.
-_LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 # The token this process is using, when it was not given one. It is not written down:
 # `register` is idempotent on the hub side (the same operator email returns the same
@@ -414,8 +409,9 @@ def hub_url(config: SiteConfig | None = None) -> str:
     ``"off"`` when the variable switches the hub off (nothing is sent anywhere then).
 
     A set value must be an https URL (a path prefix is kept, a trailing ``/`` dropped),
-    or http to this machine; anything else is ``bad_config`` rather than a quiet fallback
-    to the default, since the value decides where every shared page goes.
+    or http to this machine — the bearer token and the operator's email ride every hub
+    call (``config.is_safe_url``); anything else is ``bad_config`` rather than a quiet
+    fallback to the default, since the value decides where every shared page goes.
     """
     config = config or SiteConfig.load()
     value = config.hub_url
@@ -424,10 +420,7 @@ def hub_url(config: SiteConfig | None = None) -> str:
     if not hub_enabled(config):
         return HUB_OFF
 
-    parts = urlsplit(value)
-    secure = parts.scheme == "https" and parts.hostname
-    local = parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS
-    if not (secure or local) or parts.query or parts.fragment:
+    if not is_safe_url(value):
         raise OpenOutFindError(
             ErrorType.BAD_CONFIG,
             f"{variable_for('hub_url')}={value!r} — set an https URL (http only for "

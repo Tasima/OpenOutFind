@@ -288,6 +288,17 @@ class TestOneActionAtATime:
 
         assert "no new discovery" in summary and "free address sources only" in summary
 
+    def test_a_keyless_run_on_a_custom_source_still_discovers(self, site_config, configure):
+        """A custom discovery source brings its own key, so losing BetterContact's stops the
+        paid lookup alone — saying discovery stopped too would send the operator after a
+        key the walk does not use."""
+        config = configure(lead_finder_url="http://127.0.0.1:8765/api/v2/lead_finder/async",
+                           lead_finder_key="adapter-token")
+        with patch("openoutfind.enrichment.bettercontact.is_configured", return_value=False):
+            summary = cycle.pipeline_summary(config)
+
+        assert "no new discovery" not in summary and "free address sources only" in summary
+
     def test_ranked_leads_and_no_emails_flag_names_that_gate(self, site_config):
         """The gate most likely to be holding on a bare `find` is the one it never
         mentioned: spending is opt-in, and an operator expecting addresses has to be

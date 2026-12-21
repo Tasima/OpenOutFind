@@ -489,20 +489,43 @@ These are what the operator fills in, not prompts, but they promise things about
   reads `GET /api/v2/account` → `credits_left` as a float.
 - **Rate.** 15 requests a minute per process (§4.1). A search costs about three requests (a
   submit and one or two polls). A round of 4 is about 12.
-- **Sharing.** `discover.harvest` gives every page to the hub (`share_profiles`,
-  `share_companies`) whenever a hub token is in hand, with **no check on which source the rows
-  came from**. A new source needs its own switch, off unless its terms allow sharing (the
-  `CONTRIBUTES` twin integration-evaluation.md calls `SHARES_PAGES`).
-- **What gates the sharing.**
+- **Sharing.** `discover.harvest` gives every Lead Finder page to the hub (`share_profiles`,
+  `share_companies`) whenever a hub token is in hand. **A custom source's pages are never
+  shared** (FORK.md change 30): with `OPENOUTFIND_LEAD_FINDER_URL` set, `harvest` stores the
+  rows and calls neither sharer, whatever `OPENOUTFIND_HUB_URL` says. The switch is the URL
+  itself (`discovery.is_custom_source`, read from the environment inside `harvest`, so no caller
+  can forget it), not a per-source `SHARES_PAGES` flag: any custom source is treated as one whose
+  terms forbid sharing.
+- **What the switch does not cover.** It keeps pages and employers home. The address lookup
+  still meets the hub: `contacts.service.resolve` asks it for an address by the lead's
+  `profile_url` before the paid finder, and `contribute` gives a paid hit back with that URL.
+  `OPENOUTFIND_HUB_URL=off` stops both, and every other hub call (FORK.md change 22).
+- **What gates the sharing of Lead Finder's pages.**
   - Off when the operator is in the EEA/UK/CH.
   - Off when the page was searched in the EEA/UK/CH, or in no named country.
   - Off for any person whose own `contact_location_country` names an EEA/UK/CH country.
 
   A source that leaves the row country blank changes what is shared.
-- **The gate to discovery is the BetterContact key.** `discover.discover` returns at once unless
-  `bettercontact.is_configured()`, and readiness lists `OPENOUTFIND_BETTERCONTACT_API_KEY` as
-  required (`config.REQUIRED_DISCOVERY_FIELDS`). An adapter either reuses that key slot or
-  changes both.
+- **The gate to discovery: the BetterContact key, or a custom source's URL and key.**
+  `discover.discover` returns at once unless `config.discovery_configured`: either
+  `OPENOUTFIND_BETTERCONTACT_API_KEY`, or `OPENOUTFIND_LEAD_FINDER_URL` with
+  `OPENOUTFIND_LEAD_FINDER_KEY`. The pair comes whole: once either half is set, readiness asks
+  for both, under its `bettercontact` group, in place of the BetterContact key
+  (`config.discovery_fields`; `REQUIRED_DISCOVERY_FIELDS` or `REQUIRED_CUSTOM_DISCOVERY_FIELDS`).
+  The walk sends the custom key to the custom URL only, and the BetterContact key to Lead Finder
+  only (`config.discovery_key`), so neither key reaches the other's host. The URL must be
+  `https://`, or `http://` to `localhost`, `127.0.0.1` or `[::1]`, with no query or fragment
+  (`discovery.lead_finder_url`, the hub URL's rule), else `bad_config` at `check_ready`, which
+  logs `discovery: custom source <host>`. A trailing `/` is dropped, since the poll appends
+  `/<request_id>`.
+- **How a custom source is called.** `walk.run_round` passes the URL to `discovery.search` as
+  `url=` (default `LEAD_FINDER_URL`; §1's signature gains that keyword), read in the main
+  thread. The transport is §4.1 unchanged: the same submit and poll, `X-API-Key`, no redirects,
+  the 429 backoff, and the 15-a-minute budget, which is a share of BetterContact's limit and
+  throttles a custom source too. One answer in §4.3 differs: **a 404 on a poll is
+  `provider_unavailable` and no balance is read.** `_vanished_search` runs only for
+  `LEAD_FINDER_URL`, so `GET /account` never carries a custom key to BetterContact. Other
+  refusals keep their types, and their messages still say "BetterContact".
 
 ## 11. Gaps this page closed, and what is still unmeasured
 

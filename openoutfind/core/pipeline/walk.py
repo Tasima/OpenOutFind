@@ -73,11 +73,13 @@ def _shape() -> dict:
             "country_code": first.country_code}
 
 
-def _fire_all(arms, api_key: str) -> list:
-    """Fire every arm at once; return each one's ``Fetched`` or the exception it raised.
+def _fire_all(arms, api_key: str, url: str) -> list:
+    """Fire every arm at once at ``url``; return each one's ``Fetched`` or the exception it
+    raised.
 
     The threads make the API calls and nothing else, so an outage on one search is
-    handed back rather than raised in a worker.
+    handed back rather than raised in a worker. ``url`` and ``api_key`` are read in the
+    main thread, where a bad URL is ``bad_config`` before anything is fired.
     """
     from openoutfind.core import meter
     from openoutfind.core.models import PAGE_SIZE
@@ -91,7 +93,8 @@ def _fire_all(arms, api_key: str) -> list:
     def fire(arm):
         try:
             return search(api_key, arm.terms.to_filters(headcount), limit=PAGE_SIZE,
-                          offset=(arm.number - 1) * PAGE_SIZE, first_poll_s=first_poll)
+                          offset=(arm.number - 1) * PAGE_SIZE, first_poll_s=first_poll,
+                          url=url)
         except BetterContactUnavailable as exc:
             return exc
 
@@ -235,10 +238,12 @@ def run_round(site_config, qualifier) -> Round | None:
     from django.db.models import Max
 
     from openoutfind.core import meter
+    from openoutfind.core.config import discovery_key
     from openoutfind.core.models import Page, Search
     from openoutfind.core.pipeline.discover import harvest
     from openoutfind.core.pipeline.icp import write_initial_population
     from openoutfind.crm.models import Lead
+    from openoutfind.discovery import lead_finder_url
 
     if not Search.objects.exists():
         write_initial_population(site_config)
@@ -253,7 +258,9 @@ def run_round(site_config, qualifier) -> Round | None:
             else search_arms.next_round(qualifier, number, site_config))
     if not arms:
         return None
-    results = _fire_all(arms, site_config.bettercontact_api_key)
+    # A custom source gets its own key and BetterContact's Lead Finder the BetterContact
+    # key — never one key to the other's host (`config.discovery_key`).
+    results = _fire_all(arms, discovery_key(site_config), lead_finder_url(site_config))
 
     pages = [taken for arm, result in zip(arms, results)
              if (taken := _take_in(arm, result, number)) and taken[1]]

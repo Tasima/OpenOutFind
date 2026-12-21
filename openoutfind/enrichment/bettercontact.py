@@ -348,7 +348,14 @@ def search_and_poll(api_key: str, url: str, body: dict,
     not the moment it finished. Thread-safe: each call has its own session, and every
     request passes the shared ``_BUDGET``. Raises BetterContactUnavailable on a
     transport failure (HTTP error, network drop, poll timeout) or an empty submit.
+
+    A poll 404 is read against BetterContact's balance only when ``url`` is BetterContact's
+    own Lead Finder. From a custom source (``discovery.lead_finder_url``) it is an outage,
+    and nothing is asked of BetterContact: ``api_key`` is that source's key, and
+    ``GET /account`` would hand it to BetterContact.
     """
+    from openoutfind.discovery import LEAD_FINDER_URL
+
     with _session(api_key) as session:
         try:
             request_id = _submit(session, url, body)
@@ -359,6 +366,10 @@ def search_and_poll(api_key: str, url: str, body: dict,
             except BetterContactUnavailable as exc:
                 if exc.status != 404:
                     raise
+                if url != LEAD_FINDER_URL:
+                    raise BetterContactUnavailable(
+                        f"the custom discovery source dropped search {request_id} (poll "
+                        f"404) — read as an outage, not a refusal of the search") from exc
                 raise _vanished_search(session, request_id) from exc
             return result, time.monotonic() - submitted
         except (requests.RequestException, TimeoutError) as exc:

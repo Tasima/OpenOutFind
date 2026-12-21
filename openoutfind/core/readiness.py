@@ -33,11 +33,11 @@ import logging
 
 from openoutfind.core.config import (
     BUYER_SHAPES,
-    REQUIRED_DISCOVERY_FIELDS,
     REQUIRED_ICP_FIELDS,
     REQUIRED_LLM_FIELDS,
     ENV_PREFIX,
     SiteConfig,
+    discovery_fields,
     missing,
     missing_fallback_keys,
     model_slots,
@@ -72,7 +72,9 @@ def check_ready() -> None:
             "for more), "
             f"{OPERATOR_EMAIL}, {ENV_PREFIX}OPERATOR_COUNTRY, {ENV_PREFIX}BUYER, "
             f"{ENV_PREFIX}EMAIL_FINDER with {ENV_PREFIX}APOLLO_API_KEY, "
-            f"{ENV_PREFIX}HUB_URL.",
+            f"{ENV_PREFIX}HUB_URL, "
+            f"{ENV_PREFIX}LEAD_FINDER_URL with {ENV_PREFIX}LEAD_FINDER_KEY (a custom "
+            f"discovery source, in place of {ENV_PREFIX}BETTERCONTACT_API_KEY for search).",
         )
 
     # A malformed cap or finder name stops the run here, before any page is fetched or
@@ -82,6 +84,7 @@ def check_ready() -> None:
     _check_buyer()
     _check_operator_country()
     _check_hub_url()
+    _check_lead_finder_url()
 
     if not _agent_qualify_active():
         _check_llm()
@@ -102,7 +105,9 @@ def missing_variables() -> dict[str, list[str]]:
         # install running only that way is not asked for a key it will never spend.
         "llm": [] if _agent_qualify_active() else (
             missing(config, REQUIRED_LLM_FIELDS) + missing_fallback_keys()),
-        "bettercontact": missing(config, REQUIRED_DISCOVERY_FIELDS),
+        # The BetterContact key, or a custom source's URL and its own key — both halves
+        # once either is set, since its key goes nowhere else (`config.discovery_fields`).
+        "bettercontact": missing(config, discovery_fields(config)),
     }
     return {group: names for group, names in groups.items() if names}
 
@@ -152,6 +157,19 @@ def _check_hub_url() -> None:
         logger.info("contacts store: off — nothing is shared with a hub")
     elif url != DEFAULT_HUB_URL:
         logger.info("contacts store: %s", url)
+
+
+def _check_lead_finder_url() -> None:
+    """Refuse a custom discovery source that is not https (or http to this machine), and
+    name the source when one is set — its pages are kept from the hub."""
+    from urllib.parse import urlsplit
+
+    from openoutfind.discovery import is_custom_source, lead_finder_url
+
+    url = lead_finder_url()
+    if is_custom_source():
+        logger.info("discovery: custom source %s — no page it returns is shared with a hub",
+                    urlsplit(url).hostname)
 
 
 # ── the model ─────────────────────────────────────────────────────

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, fields
+from urllib.parse import urlsplit
 
 ENV_PREFIX = "OPENOUTFIND_"
 
@@ -54,6 +55,16 @@ REQUIRED_ICP_FIELDS = ("product_docs", "campaign_target")
 # docs — not measured here); enrichment spends it too, one credit per verified address.
 # An install without one cannot search at all, so it is required rather than optional.
 REQUIRED_DISCOVERY_FIELDS = ("bettercontact_api_key",)
+# A custom discovery source (`OPENOUTFIND_LEAD_FINDER_URL`, a service speaking Lead
+# Finder's submit/poll API) is given as its address and its own key, both or neither: the
+# key goes only to that address and the BetterContact key never does, so one without the
+# other is a missing variable rather than a fallback to the other source's key.
+REQUIRED_CUSTOM_DISCOVERY_FIELDS = ("lead_finder_url", "lead_finder_key")
+
+# Plain http is allowed only to this machine: a key or a token rides every call to a
+# configured address (the hub, a custom discovery source), and http to any other host
+# would hand it to the network.
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 # Who the buyer is, as `OPENOUTFIND_BUYER` names it: a person inside a company that buys
 # (`company`), a person who runs their own practice, where person and business are one
@@ -123,6 +134,15 @@ class SiteConfig:
     # or `off`, which sends nothing to any hub whatever email or token is set.
     hub_url: str = ""
 
+    # A custom discovery source: the submit URL of a service that speaks Lead Finder's
+    # async API, and the key it checks in `X-API-Key`. Blank means BetterContact's Lead
+    # Finder on `bettercontact_api_key`. A URL must be https, or http on this machine
+    # (`discovery.lead_finder_url`), and comes with its key (`discovery_fields`). **No
+    # page a custom source returns is shared with a hub** (`discover.harvest`), whatever
+    # `hub_url` says.
+    lead_finder_url: str = ""
+    lead_finder_key: str = ""
+
     @classmethod
     def load(cls) -> "SiteConfig":
         """This run's configuration, read from `OPENOUTFIND_*`."""
@@ -176,6 +196,34 @@ def variable_for(field_name: str) -> str:
 def missing(config: SiteConfig, field_names) -> list[str]:
     """The variables that would have filled the named fields this run lacks."""
     return [variable_for(name) for name in field_names if not getattr(config, name)]
+
+
+def discovery_fields(config: SiteConfig) -> tuple[str, ...]:
+    """What discovery needs this run: a custom source's URL and key once either is set,
+    else the BetterContact key."""
+    if config.lead_finder_url or config.lead_finder_key:
+        return REQUIRED_CUSTOM_DISCOVERY_FIELDS
+    return REQUIRED_DISCOVERY_FIELDS
+
+
+def discovery_configured(config: SiteConfig) -> bool:
+    """Whether discovery can search: the BetterContact key, or a custom source's URL and key."""
+    return not missing(config, discovery_fields(config))
+
+
+def discovery_key(config: SiteConfig) -> str:
+    """The key discovery's searches carry: the custom source's own when its URL is set,
+    else BetterContact's — so neither key is ever sent to the other's host."""
+    return config.lead_finder_key if config.lead_finder_url else config.bettercontact_api_key
+
+
+def is_safe_url(value: str) -> bool:
+    """Whether *value* is an https URL, or http to this machine (``LOOPBACK_HOSTS``), with
+    no query and no fragment — the shape a configured address that carries a key must have."""
+    parts = urlsplit(value)
+    secure = parts.scheme == "https" and bool(parts.hostname)
+    local = parts.scheme == "http" and parts.hostname in LOOPBACK_HOSTS
+    return (secure or local) and not parts.query and not parts.fragment
 
 
 def _from_environment(variable: str) -> str:

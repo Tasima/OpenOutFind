@@ -13,6 +13,7 @@ import pytest
 import requests
 
 from openoutfind.core.errors import ErrorType
+from openoutfind.discovery import LEAD_FINDER_URL
 from openoutfind.enrichment import bettercontact
 from openoutfind.enrichment.bettercontact import (
     BetterContactQuery,
@@ -149,7 +150,7 @@ class TestAnswersAndOutages:
         the run — it must not kill the search and every superset of it for good."""
         post, get = self._poll_404_then_account(_response({"credits_left": left}))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
 
@@ -157,7 +158,7 @@ class TestAnswersAndOutages:
         """With credits left it says nothing about the search: no trace, no dead search."""
         post, get = self._poll_404_then_account(_response({"credits_left": "12.0"}))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
         assert "12 credits left" in str(exc.value)
@@ -166,16 +167,31 @@ class TestAnswersAndOutages:
         post, get = self._poll_404_then_account(_response({}, status_code=500,
                                                           error=requests.HTTPError("500")))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
 
     def test_a_poll_404_reading_a_402_is_out_of_credits(self, keyed):
         post, get = self._poll_404_then_account(_response({}, status_code=402))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
+
+    def test_a_custom_sources_poll_404_is_an_outage_and_reads_no_balance(self, keyed):
+        """A custom source's key must never reach BetterContact, so its dropped search is
+        not read against BetterContact's balance: it is an outage, and ``GET /account`` is
+        never sent — even when that balance would have said the wallet is empty."""
+        post, get = self._poll_404_then_account(_response({"credits_left": "0"}))
+        adapter = "http://127.0.0.1:8765/api/v2/lead_finder/async"
+        with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("adapter-token", adapter, {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
+        assert exc.value.status is None
+        read = [call.args[0] for call in get.call_args_list]
+        assert read == [f"{adapter}/r1"]
+        assert bettercontact._ACCOUNT_URL not in read
 
     def test_a_long_reason_is_cut_short(self, keyed):
         resp = _response({}, status_code=422)
