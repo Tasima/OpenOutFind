@@ -21,6 +21,8 @@ from openoutfind.enrichment.bettercontact import (
 )
 
 QUERY = BetterContactQuery(linkedin_url="https://www.linkedin.com/in/alice/")
+# A custom discovery source: the local adapter's submit URL.
+ADAPTER = "http://127.0.0.1:8765/api/v2/lead_finder/async"
 
 
 @pytest.fixture
@@ -342,12 +344,55 @@ class TestRequestBudget:
         budget.take()
         assert clock["now"] == pytest.approx(60.0)
 
-    def test_every_request_but_the_account_read_takes_a_place(self):
+    def test_every_request_to_bettercontact_but_the_account_read_takes_a_place(self):
         session = _fake_session(get=MagicMock(return_value=_response({})))
         with patch.object(bettercontact._BUDGET, "take") as take:
             bettercontact._request(session, "GET", bettercontact._ACCOUNT_URL)
-            bettercontact._request(session, "GET", "https://lf/r1")
-        assert take.call_count == 1
+            bettercontact._request(session, "GET", f"{LEAD_FINDER_URL}/r1")
+            bettercontact._request(session, "GET", f"{bettercontact._ENRICH_URL}/r1")
+        assert take.call_count == 2
+
+    def test_a_custom_sources_search_takes_no_place(self):
+        """The budget is a share of BetterContact's rate limit; a local adapter is not
+        BetterContact, so its submit and polls go at the poll's own pace."""
+        get = MagicMock(side_effect=[_response({"status": "not_started"}),
+                                     _response({"status": "terminated", "leads": [1]})])
+        post = MagicMock(return_value=_response({"request_id": "r1"}))
+        with _patch_session(post=post, get=get), patch.object(bettercontact.time, "sleep"), \
+                patch.object(bettercontact._BUDGET, "take") as take:
+            body, _ = bettercontact.search_and_poll("adapter-token", ADAPTER, {}, first_poll_s=0)
+
+        assert body["leads"] == [1]
+        assert post.call_count == 1 and get.call_count == 2
+        take.assert_not_called()
+
+    def test_lead_finders_search_still_takes_a_place_per_request(self):
+        get = MagicMock(side_effect=[_response({"status": "not_started"}),
+                                     _response({"status": "terminated", "leads": [1]})])
+        post = MagicMock(return_value=_response({"request_id": "r1"}))
+        with _patch_session(post=post, get=get), patch.object(bettercontact.time, "sleep"), \
+                patch.object(bettercontact._BUDGET, "take") as take:
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, first_poll_s=0)
+
+        assert take.call_count == 3
+
+    @pytest.mark.parametrize("url,counted", [
+        (LEAD_FINDER_URL, True),
+        (f"{LEAD_FINDER_URL}/r1", True),
+        ("https://APP.BetterContact.rocks/api/v2/async", True),
+        # A custom URL on BetterContact's own domain is still BetterContact's limit.
+        ("https://bettercontact.rocks/api/v2/lead_finder/async", True),
+        ("https://api.bettercontact.rocks/v3/lead_finder/async/r1", True),
+        ("https://app.bettercontact.rocks/api/v2/account", False),
+        ("http://127.0.0.1:8765/api/v2/lead_finder/async", False),
+        ("http://localhost:8765/api/v2/lead_finder/async/r1", False),
+        ("https://adapter.example.org/api/v2/lead_finder/async", False),
+        # Lookalikes are not BetterContact.
+        ("https://bettercontact.rocks.example.org/api", False),
+        ("https://notbettercontact.rocks/api", False),
+    ])
+    def test_only_bettercontacts_domain_is_counted(self, url, counted):
+        assert bettercontact._budgeted(url) is counted
 
 
 # ── the provider's refusals are three different things ────────────────

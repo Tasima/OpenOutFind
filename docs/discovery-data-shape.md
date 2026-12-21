@@ -488,7 +488,8 @@ These are what the operator fills in, not prompts, but they promise things about
   (`calibration.search_cost`); whether to add credits is an open decision. `credit_balance()`
   reads `GET /api/v2/account` → `credits_left` as a float.
 - **Rate.** 15 requests a minute per process (§4.1). A search costs about three requests (a
-  submit and one or two polls). A round of 4 is about 12.
+  submit and one or two polls). A round of 4 is about 12. The budget is BetterContact's alone:
+  a custom source's requests take no place in it (below).
 - **Sharing.** `discover.harvest` gives every Lead Finder page to the hub (`share_profiles`,
   `share_companies`) whenever a hub token is in hand. **A custom source's pages are never
   shared** (FORK.md change 30): with `OPENOUTFIND_LEAD_FINDER_URL` set, `harvest` stores the
@@ -523,9 +524,12 @@ These are what the operator fills in, not prompts, but they promise things about
   `/<request_id>`.
 - **How a custom source is called.** `walk.run_round` passes the URL to `discovery.search` as
   `url=` (default `LEAD_FINDER_URL`; §1's signature gains that keyword), read in the main
-  thread. The transport is §4.1 unchanged: the same submit and poll, `X-API-Key`, no redirects,
-  the 429 backoff, and the 15-a-minute budget, which is a share of BetterContact's limit and
-  throttles a custom source too. One answer in §4.3 differs: **a 404 on a poll is
+  thread. The transport is §4.1 less its budget: the same submit and poll, `X-API-Key`, no
+  redirects and the 429 backoff, but **not the 15-a-minute budget**, which is a share of
+  BetterContact's limit and counts only requests to BetterContact's domain
+  (`bettercontact._budgeted`, FORK.md change 32). A custom source's searches go at the poll's
+  own pace, about one request a second each; a source that needs slowing answers 429, which is
+  backed off as BetterContact's is. One answer in §4.3 differs: **a 404 on a poll is
   `provider_unavailable` and no balance is read.** `_vanished_search` runs only for
   `LEAD_FINDER_URL`, so `GET /account` never carries a custom key to BetterContact. Other
   refusals keep their types, and their messages still say "BetterContact".

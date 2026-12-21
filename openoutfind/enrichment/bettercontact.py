@@ -13,7 +13,8 @@ lookup (``contacts.resolve``), tried first.
 
 The blocking ``search_and_poll`` transport serves Lead Finder *discovery*
 (``discovery.py``), which waits for its pages — several at once, from the walk's worker
-threads, so every request passes one shared budget (``_BUDGET``).
+threads, so every request to BetterContact passes one shared budget (``_BUDGET``). A
+custom discovery source's requests take no place in it (``_budgeted``).
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -57,6 +59,8 @@ also makes the destination swappable in one line without shipping a release.
 
 _ENRICH_URL = "https://app.bettercontact.rocks/api/v2/async"
 _ACCOUNT_URL = "https://app.bettercontact.rocks/api/v2/account"
+# The domain whose rate limit the request budget guards (``_budgeted``), subdomains included.
+_BETTERCONTACT_DOMAIN = "bettercontact.rocks"
 
 # **The poll interval was most of a Lead Finder search's time.** A search is ready
 # 1.1–3.6s after the submit, measured at 0.25s polls — at a 5s interval every search took
@@ -147,6 +151,21 @@ class RequestBudget:
 
 
 _BUDGET = RequestBudget(REQUESTS_PER_MINUTE, _BUDGET_WINDOW_S)
+
+
+def _budgeted(url: str) -> bool:
+    """Whether a request to *url* takes a place in ``_BUDGET``.
+
+    The budget is a share of BetterContact's rate limit, so it counts what goes to
+    BetterContact's domain, ``GET /account`` aside (the limit exempts it). A custom
+    discovery source (``discovery.lead_finder_url``) is another service with limits of its
+    own: its requests take no place, so its searches go at the poll's own pace, and a source
+    that needs slowing says so with a 429, which the session backs off from just as it does
+    BetterContact's (``_RETRY``). A custom URL on BetterContact's own domain still counts.
+    """
+    host = urlsplit(url).hostname or ""
+    on_bettercontact = host == _BETTERCONTACT_DOMAIN or host.endswith("." + _BETTERCONTACT_DOMAIN)
+    return on_bettercontact and url != _ACCOUNT_URL
 
 
 class BetterContactUnavailable(ProviderUnavailable):
@@ -346,7 +365,8 @@ def search_and_poll(api_key: str, url: str, body: dict,
     The first poll waits ``first_poll_s`` (the store's typical ready time), the rest one
     second apart. The ready time is an upper bound — the poll that caught the search,
     not the moment it finished. Thread-safe: each call has its own session, and every
-    request passes the shared ``_BUDGET``. Raises BetterContactUnavailable on a
+    request to BetterContact passes the shared ``_BUDGET`` (a custom source's do not,
+    ``_budgeted``). Raises BetterContactUnavailable on a
     transport failure (HTTP error, network drop, poll timeout) or an empty submit.
 
     A poll 404 is read against BetterContact's balance only when ``url`` is BetterContact's
@@ -428,10 +448,11 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
     function is naming the three refusals, because they are three different things to
     a reader: a bad key, an empty wallet, and *slow down*.
 
-    Every request but ``GET /account`` — the one the rate limit exempts — first takes a
-    place in the shared budget.
+    Every request to BetterContact but ``GET /account`` — the one the rate limit exempts —
+    first takes a place in the shared budget; a custom discovery source's take none
+    (``_budgeted``).
     """
-    if url != _ACCOUNT_URL:
+    if _budgeted(url):
         _BUDGET.take()
     try:
         # Never followed: the key rides in ``X-API-Key``, which requests strips from a

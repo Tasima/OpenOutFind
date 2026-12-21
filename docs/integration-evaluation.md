@@ -563,10 +563,8 @@ Two more:
    Pulled 2026-12-19 with `a8ba128` on `sync/upstream-2026-12-18` (FORK.md change 28).
 9. ~~**A custom source and the address lookup.**~~ Done 2026-12-21 (FORK.md change 31): a
    custom source switches the whole hub off, `resolve` and `contribute` included.
-10. **A custom source and the request budget.** Every discovery request, a custom source's
-    included, takes a place in BetterContact's per-process budget of 15 a minute
-    (`bettercontact._BUDGET`), which slows a local adapter for no reason. Exempting a custom URL is
-    open.
+10. ~~**A custom source and the request budget.**~~ Done 2026-12-21 (FORK.md change 32): only
+    requests to BetterContact's domain take a place in `bettercontact._BUDGET`.
 
 ## Sources
 

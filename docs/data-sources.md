@@ -135,8 +135,9 @@ The time from the submit to the ready poll is recorded (`meter.SEARCH_READY_SECO
 part of what a search costs in the judge-or-search decision. A synchronous source fits this as
 it is: it would just record a short ready time.
 
-Every request passes a per-process budget of 15 a minute (`bettercontact.REQUESTS_PER_MINUTE`), a
-share of the key's 100 a minute. The key rides in `X-API-Key`.
+Every request to BetterContact passes a per-process budget of 15 a minute
+(`bettercontact.REQUESTS_PER_MINUTE`), a share of the key's 100 a minute; a custom source's
+requests take no place in it (FORK.md change 32). The key rides in `X-API-Key`.
 
 **A search is not free.** BetterContact's API docs (read 2026-12-18) bill Lead Finder 0.1 credit
 per lead returned, each page billed on its own, and nothing for a search that matches nobody. The
@@ -247,7 +248,9 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
   Discovery counts as configured with the BetterContact key or with the pair
   (`config.discovery_configured`, read by `discover.discover`). `check_ready` logs
   `discovery: custom source <host>`. The paid email lookup is unchanged and still needs its own
-  finder key.
+  finder key. The adapter's requests take no place in BetterContact's request budget
+  (`bettercontact._budgeted`, FORK.md change 32), so its searches go at the poll's own pace; a
+  429 from it is still backed off.
 - **Nothing reaches the hub while a custom source is set.** With `OPENOUTFIND_LEAD_FINDER_URL` set,
   `discover.harvest` stores the rows and calls neither `share_profiles` nor `share_companies`,
   whatever `OPENOUTFIND_HUB_URL` says (`discovery.is_custom_source`, read from the environment
