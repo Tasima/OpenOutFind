@@ -60,6 +60,10 @@ miss.
 
 ## 2. Discovery (Lead Finder)
 
+This section is the summary. [discovery-data-shape.md](discovery-data-shape.md) is the full
+contract: every row field and who reads it, the request and answer schemas, how row values
+come back as filter values, and what each prompt template assumes about the data.
+
 ### What a search must be able to express
 
 A search (`core/pipeline/terms.py:Terms`) is built from four filters, `discovery.SEARCH_FIELDS`,
@@ -121,28 +125,33 @@ same terms with it. A source built to replace it should reject an unknown value 
 The call is asynchronous (`bettercontact.search_and_poll`):
 
 1. `POST` to `/api/v2/lead_finder/async` with `{"filters", "limit", "offset"}`. The answer
-   carries a `request_id` (or `id`).
+   carries a `request_id` (or `id`); one with neither is read as an outage.
 2. `GET …/{request_id}`: the first poll after the store's measured ready time, then once a second,
-   until `status` is `"terminated"`.
-3. The finished body is `{"leads": [rows], "summary": {"leads_found": N}}`.
+   until `status` is `"terminated"`. A search not finished after 300 s is read as an outage.
+3. The finished body is `{"leads": [rows], "summary": {"leads_found": N}}`, with
+   `credits_consumed` and `credits_left` at the top level or under `summary`.
 
 The time from the submit to the ready poll is recorded (`meter.SEARCH_READY_SECONDS`) and becomes
 part of what a search costs in the judge-or-search decision. A synchronous source fits this as
 it is: it would just record a short ready time.
 
-Every request passes a per-process budget of 15 a minute (`bettercontact.REQUESTS_PER_MINUTE`), a
-share of the key's 100 a minute. The key rides in `X-API-Key`.
+Every request to BetterContact passes a per-process budget of 15 a minute
+(`bettercontact.REQUESTS_PER_MINUTE`), a share of the key's 100 a minute; a custom source's
+requests take no place in it (FORK.md change 32). The key rides in `X-API-Key`.
 
 **A search is not free.** BetterContact's API docs (read 2026-12-18) bill Lead Finder 0.1 credit
 per lead returned, each page billed on its own, and nothing for a search that matches nobody. The
-finished body also carries `credits_consumed` and `credits_left`, which the code does not read.
-An account with no plan gets 10 searches of at most 25 leads, counted on every call, and then the
-422 that `bettercontact._QUOTA_SPENT` reads as `provider_out_of_credits`. A balance under 0.1 is a
-402, and a poll that answers 404 can mean the search was dropped for lack of credit (the code
-reads that as `provider_rejected`). None of this was measured here: the account checked on
-2026-12-18 had no plan and its free searches were spent. The code still prices a search at its
-time alone (`core/ml/calibration.py:search_cost`), and `credit_balance()` floors the balance to a
-whole number, so a 0.1-credit charge does not show in `status`.
+finished body also carries `credits_consumed` and `credits_left`. `discovery.search` reads both,
+and the walk records the first as `meter.SEARCH_CREDITS` and `SEARCH_CREDITS_PER_LEAD`. Nothing
+gates on them yet. An account with no plan gets 10 searches of at most 25 leads, counted on every
+call, and then the 422 that `bettercontact._QUOTA_SPENT` reads as `provider_out_of_credits`.
+Credits do not lift it: on 2026-12-21 an account holding 50 credits and no plan got that 422 on
+its first search, at no charge ([discovery-data-shape.md](discovery-data-shape.md) §11). A
+balance under 0.1 is a 402, and a poll that answers 404 can mean the search was dropped for lack
+of credit, so the code reads the balance then (`bettercontact._vanished_search`). None of this was
+measured here: the account checked on 2026-12-18 had no plan and its free searches were spent.
+The code still prices a search at its time alone (`core/ml/calibration.py:search_cost`).
+`credit_balance()` keeps the balance as a float, so a 0.1-credit charge shows in `status`.
 
 ### What an answer means
 
@@ -152,15 +161,16 @@ answers in the same cases:
 | The source answers | The walk reads it as |
 |:-------------------|:---------------------|
 | Rows, with a count at offset 0 | A page. The count is trusted **only at offset 0**: past the end of a result set Lead Finder reports 0 |
-| An empty page 1 and a count of 0 | Nobody matches. The search is **dead**, and so is every search holding all its terms (`Terms.holds_all_of`). The source must give a true 0 here and nothing else |
+| An empty page 1 and a count of 0, or no count at all | Nobody matches. The search is **dead**, and so is every search holding all its terms (`Terms.holds_all_of`). The source must give a true 0 here and nothing else |
 | An empty page and a count above 0 | A transport glitch. Nothing is recorded and the search can be fired again |
 | An empty page, a page at or past the count, or page 50 | The bottom of that search. It is not paged again |
 | 401 | `provider_auth`. The run ends |
 | 402, or a 4xx whose body says the quota or plan is used up (`bettercontact._QUOTA_SPENT`; Lead Finder sends a 422 for this) | `provider_out_of_credits`. The run ends. Reading it as a refused search would mark every search dead |
+| 404 on a poll | From Lead Finder, the balance is read (`_vanished_search`): under one lead's 0.1 credit it is `provider_out_of_credits` and the run ends; otherwise, or if the balance can't be read, an outage. From a custom source (`OPENOUTFIND_LEAD_FINDER_URL`), an outage, and no balance is read, so its key never reaches BetterContact. Never `provider_rejected` |
 | Any other 4xx | `provider_rejected`. That one search is dead |
 | 429 | Retried with backoff (`bettercontact._RETRY`); `provider_rate_limited` once the retries run out |
 | A redirect | Refused, so the key is not sent to another host |
-| A network failure or 5xx | An outage. Nothing is recorded |
+| A network failure, a 5xx, a poll past 300 s, or a submit with no request id | An outage. Nothing is recorded |
 
 ### What each result row must carry
 
@@ -171,7 +181,7 @@ answers in the same cases:
 | **Matching searches locally** (`SOURCE_FIELDS`, kept on `Lead.source_fields`) | `contact_job_title`, `company_keywords`, `contact_location_state`, `contact_location_country`, `contact_seniority` |
 | **The person** (`PERSON_FIELDS`) | `contact_full_name`, `contact_job_title` |
 | **The employer** (`COMPANY_FIELDS`, `COMPANY_SIZE_FIELDS`) | `company_name`, `company_domain`, `company_employees_range_start`, `company_employees_range_end` |
-| **The company record shared with the hub** (`COMPANY_RECORD_FIELDS`) | `company_linkedin_url` (the key), `company_description`, `company_head_quarters_city`, `company_head_quarters_country`, plus the employer fields above |
+| **The company record shared with the hub** (`COMPANY_RECORD_FIELDS`, keyed on `company_linkedin_url`) | `company_industry`, `company_keywords`, `company_description`, `company_head_quarters_city`, `company_head_quarters_country`, plus the employer fields above |
 
 `contact_headline` matters most. It is the one field that really differs from person to person,
 so it carries most of the signal the qualifier and the GP rank on, and a row without one is
@@ -218,16 +228,38 @@ Changing `TEXT_FIELDS` moves the embedding space, so every stored lead must be r
 
 - **Only the email finder:** write one module that takes a LinkedIn URL and returns an email, a
   verification status and, ideally, first and last name, and wire it in as above.
-- **Discovery:** the cheapest route is an adapter that answers `discovery.search` in Lead
-  Finder's shape: it takes the four filters and the headcount band in the values above, matches
-  text the way section 3 describes, returns rows under the field names and value shapes above,
-  pages by `limit`/`offset`, reports a total count at offset 0, and answers empty pages and
-  refusals as the table in *What an answer means* expects. Then the walk, the qualifier and the
-  export run unchanged. Without a total count, or without the four filter
-  types, the search model in `walk.py`, `compose.py` and `belief.py` needs reworking, not just
-  the client.
-- **Whatever the source, its pages go to the hub.** `discover.harvest` gives every page to the
-  hub (`share_profiles`, `share_companies`) whenever a hub token is in hand, with no check on
-  where the rows came from. A new source needs a switch of its own, off unless its terms allow
-  sharing, as a finder has `CONTRIBUTES`. [integration-evaluation.md](integration-evaluation.md)
-  sketches a discovery seam.
+- **Discovery:** the cheapest route is an adapter that speaks Lead Finder's API: it takes the
+  four filters and the headcount band in the values above, matches text the way section 3
+  describes, returns rows under the field names and value shapes above, pages by
+  `limit`/`offset`, reports a total count at offset 0, and answers empty pages and refusals as
+  the table in *What an answer means* expects. Then the walk, the qualifier and the export run
+  unchanged. Without the four filter types, the search model in `walk.py`, `compose.py` and
+  `belief.py` needs reworking, not just the client. Without a total count the walk still runs,
+  but on its prior alone, and an empty page 1 always reads as dead
+  ([discovery-data-shape.md](discovery-data-shape.md) §8 has the detail, and §9 what each prompt
+  template would need changed).
+- **Pointing discovery at the adapter** (FORK.md change 30): `OPENOUTFIND_LEAD_FINDER_URL` is its
+  submit URL (the polls go to `<url>/<request_id>`) and `OPENOUTFIND_LEAD_FINDER_KEY` the key it
+  checks in `X-API-Key`. The URL must be `https://`, or `http://` to `localhost`, `127.0.0.1` or
+  `[::1]`, with no query or fragment, else `bad_config` (`discovery.lead_finder_url`). The two
+  come together: with either set, readiness asks for both instead of
+  `OPENOUTFIND_BETTERCONTACT_API_KEY` (`config.discovery_fields`), the walk sends the custom key
+  to the custom URL only (`config.discovery_key`), and the BetterContact key never goes there.
+  Discovery counts as configured with the BetterContact key or with the pair
+  (`config.discovery_configured`, read by `discover.discover`). `check_ready` logs
+  `discovery: custom source <host>`. The paid email lookup is unchanged and still needs its own
+  finder key. The adapter's requests take no place in BetterContact's request budget
+  (`bettercontact._budgeted`, FORK.md change 32), so its searches go at the poll's own pace; a
+  429 from it is still backed off. Its refusals name it, `the custom discovery source (<host>)`,
+  under the same error types as BetterContact's (`bettercontact._provider_for`, FORK.md change
+  33).
+- **Nothing reaches the hub while a custom source is set.** With `OPENOUTFIND_LEAD_FINDER_URL` set,
+  `discover.harvest` stores the rows and calls neither `share_profiles` nor `share_companies`,
+  whatever `OPENOUTFIND_HUB_URL` says (`discovery.is_custom_source`, read from the environment
+  inside `harvest`). Lead Finder's pages are still shared, under the gates in
+  [discovery-data-shape.md](discovery-data-shape.md) §10. The address lookup is covered too
+  (FORK.md change 31): `contacts.service.hub_enabled` is false while the URL is set, exactly as
+  under `OPENOUTFIND_HUB_URL=off`, so `resolve` never asks the hub by a lead's LinkedIn URL,
+  `contribute` gives nothing back and no operator email is registered. That holds for a lead
+  BetterContact found before the switch too, since a lead keeps no record of its source; the
+  paid finder answers every lookup alone.

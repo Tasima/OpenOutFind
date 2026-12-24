@@ -13,7 +13,7 @@ import pytest
 from openoutfind.core import meter
 from openoutfind.core.conf import WALK_CONFIG
 from openoutfind.core.config import SiteConfig
-from openoutfind.core.errors import ErrorType
+from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.models import PAGE_SIZE, Page, PageLead, Search
 from openoutfind.core.pipeline import walk
 from openoutfind.core.pipeline.discover import discover
@@ -26,7 +26,7 @@ from openoutfind.core.pipeline.icp import (
 )
 from openoutfind.core.pipeline.terms import Terms
 from openoutfind.crm.models import Deal, DealState, Lead, Outcome
-from openoutfind.discovery import Fetched, Page as LeadFinderPage
+from openoutfind.discovery import LEAD_FINDER_URL, Fetched, Page as LeadFinderPage
 from openoutfind.enrichment.bettercontact import BetterContactUnavailable
 
 POPULATION = WALK_CONFIG["population"]
@@ -54,7 +54,8 @@ class FakeLeadFinder:
     each at a company of their own.
 
     ``dead`` titles count 0; ``artifacts`` come back empty with a positive count;
-    ``outages`` raise. Every call is recorded as ``(title, offset)``.
+    ``outages`` raise. Every call is recorded as ``(title, offset)``, and the key and
+    address it was sent with as ``(api_key, url)``.
     """
 
     def __init__(self, found=5000, rows=3, dead=(), artifacts=(), outages=(), error=None):
@@ -62,10 +63,12 @@ class FakeLeadFinder:
         self.dead, self.artifacts, self.outages = set(dead), set(artifacts), set(outages)
         self.error = error
         self.calls = []
+        self.sent = []
 
-    def __call__(self, api_key, filters, limit, offset, first_poll_s):
+    def __call__(self, api_key, filters, limit, offset, first_poll_s, url=LEAD_FINDER_URL):
         title = filters["lead_job_title"]["include"][0] if "lead_job_title" in filters else ""
         self.calls.append((title, offset))
+        self.sent.append((api_key, url))
         found = (lambda n: n if offset == 0 else None)
         if title in self.outages:
             raise self.error or BetterContactUnavailable(
@@ -280,8 +283,8 @@ class TestTakingPagesIn:
         dropped = {"contact_linkedin_profile_url": "https://linkedin.com/in/forgotten",
                    "contact_job_title": "former buyer"}
 
-        def both(api_key, filters, limit, offset, first_poll_s):
-            fetched = finder(api_key, filters, limit, offset, first_poll_s)
+        def both(api_key, filters, limit, offset, first_poll_s, url=LEAD_FINDER_URL):
+            fetched = finder(api_key, filters, limit, offset, first_poll_s, url)
             page, ready = fetched.page, fetched.ready_seconds
             return Fetched(LeadFinderPage(page.leads + [shared, dropped], page.leads_found), ready)
 
@@ -299,8 +302,8 @@ class TestTakingPagesIn:
         finder = FakeLeadFinder()
         shared = _row("https://linkedin.com/in/shared", "founder", "Shared")
 
-        def both(api_key, filters, limit, offset, first_poll_s):
-            fetched = finder(api_key, filters, limit, offset, first_poll_s)
+        def both(api_key, filters, limit, offset, first_poll_s, url=LEAD_FINDER_URL):
+            fetched = finder(api_key, filters, limit, offset, first_poll_s, url)
             page, ready = fetched.page, fetched.ready_seconds
             return Fetched(LeadFinderPage(page.leads + [shared], page.leads_found), ready)
 
@@ -449,9 +452,112 @@ class TestThePool:
         assert meter.totals(meter.POOL_FIT) == (0.0, 1)
 
 
+ADAPTER = "http://127.0.0.1:8765/api/v2/lead_finder/async"
+
+
+@pytest.fixture
+def custom(db, configure):
+    """A custom discovery source with its own key, a BetterContact key beside it, and a hub
+    that would take every page — the configuration whose pages must stay home."""
+    configure(bettercontact_api_key="bc-key", lead_finder_url=ADAPTER + "/",
+              lead_finder_key="adapter-token", product_docs="coffee packaging",
+              campaign_target="buyers at coffee roasters", contacts_api_token="tok",
+              hub_url="https://hub.example.org")
+    return SiteConfig.load()
+
+
+class TestACustomSource:
+    """``OPENOUTFIND_LEAD_FINDER_URL`` points discovery at a service speaking Lead Finder's
+    API, with ``OPENOUTFIND_LEAD_FINDER_KEY`` — and nothing it returns reaches a hub."""
+
+    def test_every_search_goes_to_it_with_its_own_key(self, custom):
+        finder = FakeLeadFinder()
+        _run(custom, finder)
+
+        assert finder.sent and set(finder.sent) == {("adapter-token", ADAPTER)}
+
+    def test_without_one_every_search_goes_to_lead_finder_with_the_bettercontact_key(self, site):
+        finder = FakeLeadFinder()
+        _run(site, finder)
+
+        assert finder.sent and set(finder.sent) == {("k", LEAD_FINDER_URL)}
+
+    def test_its_pages_are_stored_and_never_shared(self, custom):
+        with patch("openoutfind.contacts.service.share_profiles") as profiles, \
+                patch("openoutfind.contacts.service.share_companies") as companies, \
+                patch("openoutfind.contacts.service._send") as send:
+            _run(custom, FakeLeadFinder())
+
+        assert Lead.objects.filter(synthetic=False).count() == 3 * POPULATION
+        profiles.assert_not_called()
+        companies.assert_not_called()
+        send.assert_not_called()
+
+    def test_a_url_that_is_not_https_fires_nothing(self, custom, configure):
+        configure(lead_finder_url="http://adapter.example.org/api/v2/lead_finder/async")
+        finder = FakeLeadFinder()
+
+        with pytest.raises(OpenOutFindError) as raised:
+            _run(SiteConfig.load(), finder)
+
+        assert raised.value.error_type == ErrorType.BAD_CONFIG
+        assert finder.calls == []
+
+
+class TestHarvestingACustomSource:
+    """``harvest`` is where a page is given back; with a custom source it never is."""
+
+    @staticmethod
+    def _page():
+        terms = Terms.written(title="founder")
+        search = Search.objects.create(terms=terms.as_json(), key=terms.key)
+        return Page.objects.create(search=search, number=1, round=0, rows=1)
+
+    def test_neither_sharer_is_called_whatever_the_hub(self, custom):
+        from openoutfind.core.pipeline.discover import harvest
+
+        rows = [_row("https://linkedin.com/in/jane", "founder", "Roastery")]
+        with patch("openoutfind.contacts.service.share_profiles") as profiles, \
+                patch("openoutfind.contacts.service.share_companies") as companies:
+            assert harvest([(self._page(), rows)], "us") == 1
+
+        profiles.assert_not_called()
+        companies.assert_not_called()
+
+    def test_lead_finders_pages_are_still_shared(self, site):
+        from openoutfind.core.pipeline.discover import harvest
+
+        rows = [_row("https://linkedin.com/in/jane", "founder", "Roastery")]
+        with patch("openoutfind.contacts.service.share_profiles") as profiles, \
+                patch("openoutfind.contacts.service.share_companies") as companies:
+            harvest([(self._page(), rows)], "us")
+
+        profiles.assert_called_once()
+        companies.assert_called_once()
+
+
 class TestDiscover:
     def test_no_finder_key_is_a_no_op(self, db, configure):
         configure(product_docs="p", campaign_target="t")
+        with patch.object(walk, "run_round") as fired:
+            assert discover(SiteConfig.load()) is False
+        fired.assert_not_called()
+
+    def test_a_custom_source_and_its_key_are_enough(self, db, configure):
+        configure(lead_finder_url=ADAPTER, lead_finder_key="adapter-token",
+                  product_docs="p", campaign_target="t")
+        with patch.object(walk, "run_round") as fired:
+            assert discover(SiteConfig.load()) is True
+        fired.assert_called_once()
+
+    @pytest.mark.parametrize("half", [{"lead_finder_url": ADAPTER},
+                                      {"lead_finder_key": "adapter-token"}])
+    def test_half_a_custom_source_is_a_no_op_even_with_a_bettercontact_key(
+            self, db, configure, half):
+        """Its key goes only to its address and the BetterContact key never does, so a URL
+        without its key cannot borrow BetterContact's, nor a key reach BetterContact."""
+        configure(bettercontact_api_key="bc-key", product_docs="p", campaign_target="t",
+                  **half)
         with patch.object(walk, "run_round") as fired:
             assert discover(SiteConfig.load()) is False
         fired.assert_not_called()

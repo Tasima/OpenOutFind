@@ -18,11 +18,48 @@ from typing import Literal, NamedTuple, get_args
 import numpy as np
 from termcolor import colored
 
+from openoutfind.core.config import SiteConfig, is_safe_url, variable_for
+from openoutfind.core.errors import ErrorType, OpenOutFindError
 from openoutfind.core.logblock import step_line  # noqa: F401 (re-exported for callers)
 
 logger = logging.getLogger(__name__)
 
 LEAD_FINDER_URL = "https://app.bettercontact.rocks/api/v2/lead_finder/async"
+
+
+def lead_finder_url(config: SiteConfig | None = None) -> str:
+    """Where discovery's searches go: ``OPENOUTFIND_LEAD_FINDER_URL``, or BetterContact's
+    Lead Finder (``LEAD_FINDER_URL``) when it is blank.
+
+    A set value is a **custom source**, a service that speaks Lead Finder's submit/poll API
+    (``docs/discovery-data-shape.md``). It must be an https URL (a trailing ``/`` dropped,
+    since the poll appends ``/<request_id>``), or http to this machine — its key rides every
+    call; anything else is ``bad_config`` rather than a quiet fallback to BetterContact,
+    which would send the searches, and the custom key, to the wrong host.
+    """
+    config = config or SiteConfig.load()
+    value = config.lead_finder_url
+    if not value:
+        return LEAD_FINDER_URL
+    if not is_safe_url(value):
+        raise OpenOutFindError(
+            ErrorType.BAD_CONFIG,
+            f"{variable_for('lead_finder_url')}={value!r} — set an https URL (http only for "
+            "localhost), with no query, or leave it unset for BetterContact's Lead Finder.",
+        )
+    return value.rstrip("/")
+
+
+def is_custom_source(config: SiteConfig | None = None) -> bool:
+    """Whether discovery runs on a custom source rather than BetterContact's Lead Finder.
+
+    Nothing such a source returns is shared with a hub (``discover.harvest``), and the hub
+    is off for the run: no lookup, contribution or registration either
+    (``contacts.service.hub_enabled``).
+    """
+    config = config or SiteConfig.load()
+    return bool(config.lead_finder_url)
+
 
 # Lead Finder's `lead_seniority` vocabulary — the only values it matches. An
 # unknown value (or wrong casing) is **not** an error: the API returns an empty
@@ -525,13 +562,14 @@ class Fetched(NamedTuple):
 
 
 def search(api_key: str, filters: dict, limit: int, offset: int,
-           first_poll_s: float) -> Fetched:
+           first_poll_s: float, url: str = LEAD_FINDER_URL) -> Fetched:
     """Search Lead Finder; return the rows, the corpus count and the measured ready time.
 
     Thread-safe and quiet: the walk fires a round's pages from worker threads, so
     this makes the API calls and nothing else — no database, no log line. The caller
     logs the page and records the ready time (``meter.SEARCH_READY_SECONDS``), which is
-    what ``first_poll_s`` is set from.
+    what ``first_poll_s`` is set from. ``url`` is BetterContact's Lead Finder unless the
+    caller names a custom source (``lead_finder_url``), read in the main thread.
 
     The count lives in ``summary.leads_found`` and is trusted **only at offset 0**: past
     the end of any result set the API reports ``0``, and a burst once answered a
@@ -545,7 +583,7 @@ def search(api_key: str, filters: dict, limit: int, offset: int,
     from openoutfind.enrichment.bettercontact import search_and_poll
 
     body = {"filters": filters, "limit": limit, "offset": offset}
-    result, ready = search_and_poll(api_key, LEAD_FINDER_URL, body, first_poll_s)
+    result, ready = search_and_poll(api_key, url, body, first_poll_s)
     summary = result.get("summary") or {}
     found = summary.get("leads_found") if offset == 0 else None
     return Fetched(Page(result.get("leads", []), found), ready,

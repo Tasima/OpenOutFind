@@ -224,9 +224,17 @@ def _blocked(config: dict, credits: dict, totals: dict) -> list[dict]:
         })
 
     if credits["error"] == ErrorType.NO_CREDENTIAL:
+        # The finder key does two jobs on BetterContact alone. A custom discovery source
+        # brings its own key, so there the paid lookup is all that is lost.
+        from openoutfind.discovery import is_custom_source
+
         blocked.append({
             "type": ErrorType.NO_CREDENTIAL,
-            "message": "no BetterContact key — discovery and email finding are both off",
+            "message": (
+                "no email finder key — the paid address lookup is off; the custom "
+                "discovery source still searches"
+                if is_custom_source() else
+                "no BetterContact key — discovery and email finding are both off"),
         })
     elif credits["error"] == ErrorType.PROVIDER_AUTH:
         blocked.append({

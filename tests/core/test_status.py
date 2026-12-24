@@ -121,6 +121,21 @@ def test_no_key_reports_no_credential(site_config, configured):
 
 
 @pytest.mark.django_db
+def test_no_key_on_a_custom_source_does_not_say_discovery_is_off(configured, configure):
+    """A custom discovery source brings its own key, so the missing finder key stops the
+    paid lookup alone. Saying discovery is off would send the operator after a key the
+    search never asks for."""
+    configure(lead_finder_url="http://127.0.0.1:8765/api/v2/lead_finder/async",
+              lead_finder_key="adapter-token")
+
+    (item,) = [item for item in status_module.build_status()["blocked"]
+               if item["type"] == ErrorType.NO_CREDENTIAL]
+
+    assert "discovery" not in item["message"].replace("custom discovery source", "")
+    assert "lookup" in item["message"]
+
+
+@pytest.mark.django_db
 def test_zero_credits_with_leads_waiting_is_blocked(site_config, configured, has_key, balance):
     DealFactory(lead=LeadFactory(), state=DealState.READY_TO_FIND_EMAIL)
 
@@ -242,9 +257,15 @@ def test_the_hub_key_names_the_configured_hub(site_config, configured, has_key, 
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("off", [
+    {"hub_url": "off"},
+    # A custom discovery source switches the hub off as well (`contacts.service.hub_enabled`).
+    {"lead_finder_url": "http://127.0.0.1:8765/api/v2/lead_finder/async",
+     "lead_finder_key": "adapter-token"},
+], ids=["hub-url-off", "custom-source"])
 def test_a_hub_switched_off_is_reported_off_and_never_asked(site_config, configured, has_key,
-                                                            balance, configure):
-    configure(hub_url="off", contacts_api_token="tok")
+                                                            balance, configure, off):
+    configure(contacts_api_token="tok", **off)
 
     with balance(value=40), patch("openoutfind.contacts.service.requests") as requests:
         document = status_module.build_status()

@@ -13,7 +13,8 @@ lookup (``contacts.resolve``), tried first.
 
 The blocking ``search_and_poll`` transport serves Lead Finder *discovery*
 (``discovery.py``), which waits for its pages — several at once, from the walk's worker
-threads, so every request passes one shared budget (``_BUDGET``).
+threads, so every request to BetterContact passes one shared budget (``_BUDGET``). A
+custom discovery source's requests take no place in it (``_budgeted``).
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -57,6 +59,8 @@ also makes the destination swappable in one line without shipping a release.
 
 _ENRICH_URL = "https://app.bettercontact.rocks/api/v2/async"
 _ACCOUNT_URL = "https://app.bettercontact.rocks/api/v2/account"
+# The domain whose rate limit the request budget guards (``_budgeted``), subdomains included.
+_BETTERCONTACT_DOMAIN = "bettercontact.rocks"
 
 # **The poll interval was most of a Lead Finder search's time.** A search is ready
 # 1.1–3.6s after the submit, measured at 0.25s polls — at a 5s interval every search took
@@ -147,6 +151,38 @@ class RequestBudget:
 
 
 _BUDGET = RequestBudget(REQUESTS_PER_MINUTE, _BUDGET_WINDOW_S)
+
+
+def _budgeted(url: str) -> bool:
+    """Whether a request to *url* takes a place in ``_BUDGET``.
+
+    The budget is a share of BetterContact's rate limit, so it counts what goes to
+    BetterContact's domain, ``GET /account`` aside (the limit exempts it). A custom
+    discovery source (``discovery.lead_finder_url``) is another service with limits of its
+    own: its requests take no place, so its searches go at the poll's own pace, and a source
+    that needs slowing says so with a 429, which the session backs off from just as it does
+    BetterContact's (``_RETRY``). A custom URL on BetterContact's own domain still counts.
+    """
+    return _on_bettercontact(url) and url != _ACCOUNT_URL
+
+
+def _on_bettercontact(url: str) -> bool:
+    """Whether *url* is on BetterContact's domain, a subdomain included."""
+    host = urlsplit(url).hostname or ""
+    return host == _BETTERCONTACT_DOMAIN or host.endswith("." + _BETTERCONTACT_DOMAIN)
+
+
+def _provider_for(url: str) -> str:
+    """Who answered a request to *url*, as a refusal's message names it.
+
+    BetterContact on its own domain; anything else is the custom discovery source
+    (``discovery.lead_finder_url``), named by host, so its refusals do not send the
+    operator to a BetterContact key or wallet that was never asked. The host alone, never
+    the netloc, which could carry credentials.
+    """
+    if _on_bettercontact(url):
+        return "BetterContact"
+    return f"the custom discovery source ({urlsplit(url).hostname})"
 
 
 class BetterContactUnavailable(ProviderUnavailable):
@@ -346,9 +382,17 @@ def search_and_poll(api_key: str, url: str, body: dict,
     The first poll waits ``first_poll_s`` (the store's typical ready time), the rest one
     second apart. The ready time is an upper bound — the poll that caught the search,
     not the moment it finished. Thread-safe: each call has its own session, and every
-    request passes the shared ``_BUDGET``. Raises BetterContactUnavailable on a
+    request to BetterContact passes the shared ``_BUDGET`` (a custom source's do not,
+    ``_budgeted``). Raises BetterContactUnavailable on a
     transport failure (HTTP error, network drop, poll timeout) or an empty submit.
+
+    A poll 404 is read against BetterContact's balance only when ``url`` is BetterContact's
+    own Lead Finder. From a custom source (``discovery.lead_finder_url``) it is an outage,
+    and nothing is asked of BetterContact: ``api_key`` is that source's key, and
+    ``GET /account`` would hand it to BetterContact.
     """
+    from openoutfind.discovery import LEAD_FINDER_URL
+
     with _session(api_key) as session:
         try:
             request_id = _submit(session, url, body)
@@ -359,10 +403,14 @@ def search_and_poll(api_key: str, url: str, body: dict,
             except BetterContactUnavailable as exc:
                 if exc.status != 404:
                     raise
+                if url != LEAD_FINDER_URL:
+                    raise BetterContactUnavailable(
+                        f"{_provider_for(url)} dropped search {request_id} (poll 404) — "
+                        f"read as an outage, not a refusal of the search") from exc
                 raise _vanished_search(session, request_id) from exc
             return result, time.monotonic() - submitted
         except (requests.RequestException, TimeoutError) as exc:
-            raise BetterContactUnavailable(f"BetterContact unreachable: {exc}") from exc
+            raise BetterContactUnavailable(f"{_provider_for(url)} unreachable: {exc}") from exc
 
 
 def _vanished_search(session: requests.Session, request_id: str) -> BetterContactUnavailable:
@@ -417,11 +465,13 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
     function is naming the three refusals, because they are three different things to
     a reader: a bad key, an empty wallet, and *slow down*.
 
-    Every request but ``GET /account`` — the one the rate limit exempts — first takes a
-    place in the shared budget.
+    Every request to BetterContact but ``GET /account`` — the one the rate limit exempts —
+    first takes a place in the shared budget; a custom discovery source's take none
+    (``_budgeted``).
     """
-    if url != _ACCOUNT_URL:
+    if _budgeted(url):
         _BUDGET.take()
+    who = _provider_for(url)
     try:
         # Never followed: the key rides in ``X-API-Key``, which requests strips from a
         # redirect to another host only when it is ``Authorization``. A 30x is refused
@@ -431,21 +481,21 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
     except requests.exceptions.RetryError as exc:
         # The adapter exhausted its retries — the only status it retries is 429.
         raise BetterContactUnavailable(
-            f"BetterContact rate-limited this client through "
+            f"{who} rate-limited this client through "
             f"{_RATE_LIMIT_ATTEMPTS} backed-off attempts",
             ErrorType.PROVIDER_RATE_LIMITED,
         ) from exc
 
     if resp.status_code == 401:
         raise BetterContactUnavailable(
-            "BetterContact rejected the API key (401)", ErrorType.PROVIDER_AUTH, 401)
+            f"{who} rejected the API key (401)", ErrorType.PROVIDER_AUTH, 401)
     if resp.status_code == 402:
         raise BetterContactUnavailable(
-            "BetterContact credits are exhausted (402)", ErrorType.PROVIDER_OUT_OF_CREDITS,
+            f"{who} says the credits are exhausted (402)", ErrorType.PROVIDER_OUT_OF_CREDITS,
             402)
     if 300 <= resp.status_code < 400:
         raise BetterContactUnavailable(
-            f"BetterContact redirected the call (HTTP {resp.status_code}) — not followed, "
+            f"{who} redirected the call (HTTP {resp.status_code}) — not followed, "
             "so the key is not sent on")
     if 400 <= resp.status_code < 500:
         # The provider answered, so not an outage — read as one, the walk re-fired the
@@ -456,10 +506,10 @@ def _request(session: requests.Session, method: str, url: str, **kwargs) -> requ
         reason = _reason(resp)
         if _QUOTA_SPENT.search(reason):
             raise BetterContactUnavailable(
-                f"BetterContact quota is used up (HTTP {resp.status_code}): {reason}",
+                f"{who} says the quota is used up (HTTP {resp.status_code}): {reason}",
                 ErrorType.PROVIDER_OUT_OF_CREDITS, resp.status_code)
         raise BetterContactUnavailable(
-            f"BetterContact refused the request (HTTP {resp.status_code}): {reason}",
+            f"{who} refused the request (HTTP {resp.status_code}): {reason}",
             ErrorType.PROVIDER_REJECTED, resp.status_code)
 
     resp.raise_for_status()
@@ -476,7 +526,7 @@ def _submit(session: requests.Session, url: str, body: dict) -> str:
     payload = _request(session, "POST", url, json=body).json()
     request_id = payload.get("request_id") or payload.get("id")
     if not request_id:
-        raise BetterContactUnavailable("BetterContact returned no request id")
+        raise BetterContactUnavailable(f"{_provider_for(url)} returned no request id")
     return request_id
 
 

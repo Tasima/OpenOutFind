@@ -13,6 +13,7 @@ import pytest
 import requests
 
 from openoutfind.core.errors import ErrorType
+from openoutfind.discovery import LEAD_FINDER_URL
 from openoutfind.enrichment import bettercontact
 from openoutfind.enrichment.bettercontact import (
     BetterContactQuery,
@@ -20,6 +21,8 @@ from openoutfind.enrichment.bettercontact import (
 )
 
 QUERY = BetterContactQuery(linkedin_url="https://www.linkedin.com/in/alice/")
+# A custom discovery source: the local adapter's submit URL.
+ADAPTER = "http://127.0.0.1:8765/api/v2/lead_finder/async"
 
 
 @pytest.fixture
@@ -149,7 +152,7 @@ class TestAnswersAndOutages:
         the run — it must not kill the search and every superset of it for good."""
         post, get = self._poll_404_then_account(_response({"credits_left": left}))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
 
@@ -157,7 +160,7 @@ class TestAnswersAndOutages:
         """With credits left it says nothing about the search: no trace, no dead search."""
         post, get = self._poll_404_then_account(_response({"credits_left": "12.0"}))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
         assert "12 credits left" in str(exc.value)
@@ -166,16 +169,31 @@ class TestAnswersAndOutages:
         post, get = self._poll_404_then_account(_response({}, status_code=500,
                                                           error=requests.HTTPError("500")))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
 
     def test_a_poll_404_reading_a_402_is_out_of_credits(self, keyed):
         post, get = self._poll_404_then_account(_response({}, status_code=402))
         with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
-            bettercontact.search_and_poll("secret", "https://example.test/lf", {}, 0)
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, 0)
 
         assert exc.value.error_type == ErrorType.PROVIDER_OUT_OF_CREDITS
+
+    def test_a_custom_sources_poll_404_is_an_outage_and_reads_no_balance(self, keyed):
+        """A custom source's key must never reach BetterContact, so its dropped search is
+        not read against BetterContact's balance: it is an outage, and ``GET /account`` is
+        never sent — even when that balance would have said the wallet is empty."""
+        post, get = self._poll_404_then_account(_response({"credits_left": "0"}))
+        adapter = "http://127.0.0.1:8765/api/v2/lead_finder/async"
+        with _patch_session(post, get), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("adapter-token", adapter, {}, 0)
+
+        assert exc.value.error_type == ErrorType.PROVIDER_UNAVAILABLE
+        assert exc.value.status is None
+        read = [call.args[0] for call in get.call_args_list]
+        assert read == [f"{adapter}/r1"]
+        assert bettercontact._ACCOUNT_URL not in read
 
     def test_a_long_reason_is_cut_short(self, keyed):
         resp = _response({}, status_code=422)
@@ -326,12 +344,128 @@ class TestRequestBudget:
         budget.take()
         assert clock["now"] == pytest.approx(60.0)
 
-    def test_every_request_but_the_account_read_takes_a_place(self):
+    def test_every_request_to_bettercontact_but_the_account_read_takes_a_place(self):
         session = _fake_session(get=MagicMock(return_value=_response({})))
         with patch.object(bettercontact._BUDGET, "take") as take:
             bettercontact._request(session, "GET", bettercontact._ACCOUNT_URL)
-            bettercontact._request(session, "GET", "https://lf/r1")
-        assert take.call_count == 1
+            bettercontact._request(session, "GET", f"{LEAD_FINDER_URL}/r1")
+            bettercontact._request(session, "GET", f"{bettercontact._ENRICH_URL}/r1")
+        assert take.call_count == 2
+
+    def test_a_custom_sources_search_takes_no_place(self):
+        """The budget is a share of BetterContact's rate limit; a local adapter is not
+        BetterContact, so its submit and polls go at the poll's own pace."""
+        get = MagicMock(side_effect=[_response({"status": "not_started"}),
+                                     _response({"status": "terminated", "leads": [1]})])
+        post = MagicMock(return_value=_response({"request_id": "r1"}))
+        with _patch_session(post=post, get=get), patch.object(bettercontact.time, "sleep"), \
+                patch.object(bettercontact._BUDGET, "take") as take:
+            body, _ = bettercontact.search_and_poll("adapter-token", ADAPTER, {}, first_poll_s=0)
+
+        assert body["leads"] == [1]
+        assert post.call_count == 1 and get.call_count == 2
+        take.assert_not_called()
+
+    def test_lead_finders_search_still_takes_a_place_per_request(self):
+        get = MagicMock(side_effect=[_response({"status": "not_started"}),
+                                     _response({"status": "terminated", "leads": [1]})])
+        post = MagicMock(return_value=_response({"request_id": "r1"}))
+        with _patch_session(post=post, get=get), patch.object(bettercontact.time, "sleep"), \
+                patch.object(bettercontact._BUDGET, "take") as take:
+            bettercontact.search_and_poll("secret", LEAD_FINDER_URL, {}, first_poll_s=0)
+
+        assert take.call_count == 3
+
+    @pytest.mark.parametrize("url,counted", [
+        (LEAD_FINDER_URL, True),
+        (f"{LEAD_FINDER_URL}/r1", True),
+        ("https://APP.BetterContact.rocks/api/v2/async", True),
+        # A custom URL on BetterContact's own domain is still BetterContact's limit.
+        ("https://bettercontact.rocks/api/v2/lead_finder/async", True),
+        ("https://api.bettercontact.rocks/v3/lead_finder/async/r1", True),
+        ("https://app.bettercontact.rocks/api/v2/account", False),
+        ("http://127.0.0.1:8765/api/v2/lead_finder/async", False),
+        ("http://localhost:8765/api/v2/lead_finder/async/r1", False),
+        ("https://adapter.example.org/api/v2/lead_finder/async", False),
+        # Lookalikes are not BetterContact.
+        ("https://bettercontact.rocks.example.org/api", False),
+        ("https://notbettercontact.rocks/api", False),
+    ])
+    def test_only_bettercontacts_domain_is_counted(self, url, counted):
+        assert bettercontact._budgeted(url) is counted
+
+
+# ── a refusal names who answered ──────────────────────────────────────
+
+ADAPTER_NAME = "the custom discovery source (127.0.0.1)"
+
+
+def _refusal(status_code, text=""):
+    resp = _response({}, status_code=status_code)
+    resp.text = text
+    return resp
+
+
+class TestWhoAnswered:
+    """A custom source's refusal names that source, so it does not send the operator to a
+    BetterContact key or wallet nobody asked; BetterContact's own still name BetterContact.
+    The ``ErrorType`` is the contract and is the same either way."""
+
+    REFUSALS = [
+        (_refusal(401), ErrorType.PROVIDER_AUTH, "rejected the API key (401)"),
+        (_refusal(402), ErrorType.PROVIDER_OUT_OF_CREDITS, "says the credits are exhausted (402)"),
+        (_refusal(422, "You are out of free lead finder requests"),
+         ErrorType.PROVIDER_OUT_OF_CREDITS, "says the quota is used up (HTTP 422)"),
+        (_refusal(422, "bad filter"), ErrorType.PROVIDER_REJECTED,
+         "refused the request (HTTP 422): bad filter"),
+        (_refusal(302), ErrorType.PROVIDER_UNAVAILABLE, "redirected the call (HTTP 302)"),
+    ]
+
+    @pytest.mark.parametrize("url,who", [
+        (f"{ADAPTER}/r1", ADAPTER_NAME),
+        (f"{LEAD_FINDER_URL}/r1", "BetterContact"),
+    ], ids=["custom-source", "lead-finder"])
+    @pytest.mark.parametrize("resp,error_type,says", REFUSALS,
+                             ids=["401", "402", "quota-422", "rejected-422", "302"])
+    def test_each_refusal_names_who_gave_it(self, url, who, resp, error_type, says):
+        session = _fake_session(get=MagicMock(return_value=resp))
+        with pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact._request(session, "GET", url)
+
+        assert str(exc.value).startswith(f"{who} {says}")
+        assert exc.value.error_type == error_type
+
+    def test_a_custom_source_rate_limiting_through_the_backoff_is_named(self):
+        get = MagicMock(side_effect=requests.exceptions.RetryError("429s"))
+        with pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact._request(_fake_session(get=get), "GET", f"{ADAPTER}/r1")
+
+        assert str(exc.value).startswith(f"{ADAPTER_NAME} rate-limited this client")
+        assert exc.value.error_type == ErrorType.PROVIDER_RATE_LIMITED
+
+    @pytest.mark.parametrize("post,says", [
+        (MagicMock(return_value=_response({})), "returned no request id"),
+        (MagicMock(side_effect=requests.ConnectionError("refused")), "unreachable: refused"),
+    ], ids=["no-request-id", "connection-refused"])
+    def test_a_custom_sources_search_failures_name_it(self, post, says):
+        with _patch_session(post=post), pytest.raises(BetterContactUnavailable) as exc:
+            bettercontact.search_and_poll("adapter-token", ADAPTER, {}, first_poll_s=0)
+
+        assert str(exc.value) == f"{ADAPTER_NAME} {says}"
+        assert "BetterContact" not in str(exc.value)
+
+    @pytest.mark.parametrize("url,who", [
+        (LEAD_FINDER_URL, "BetterContact"),
+        ("https://api.bettercontact.rocks/v3/lead_finder/async", "BetterContact"),
+        (ADAPTER, ADAPTER_NAME),
+        ("https://adapter.example.org:8443/api/v2/lead_finder/async",
+         "the custom discovery source (adapter.example.org)"),
+        # The host alone: credentials in the URL never reach a message.
+        ("https://user:secret@adapter.example.org/lf",
+         "the custom discovery source (adapter.example.org)"),
+    ])
+    def test_the_name_is_bettercontact_on_its_domain_and_the_host_elsewhere(self, url, who):
+        assert bettercontact._provider_for(url) == who
 
 
 # ── the provider's refusals are three different things ────────────────

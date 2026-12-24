@@ -45,7 +45,10 @@ prediction.
 - **Q3: there is no discovery seam.** About 20 places outside the client assume Lead Finder; about 8
   of those are search semantics the walk depends on. None of the sources checked plugs in as it is.
   The cheapest route to other data is feeding rows straight to the qualifier (Tier C below), not a
-  new search source.
+  new search source. **Since 2026-12-21 discovery's address and key are configurable** (FORK.md
+  change 30), so a Tier A source behind a Lead-Finder-shaped adapter plugs in with no seam, and
+  the hub is off while it is set (change 31). The operator chose `linkedin_scraper` as that source, run
+  locally (*Q3* below).
 
 ## Q1. Installing it and getting data back
 
@@ -355,7 +358,7 @@ up (`docs/testing.md`, FORK.md change 14). So no search was sent. A paid plan li
 
 | Recipient | What | When |
 |:--|:--|:--|
-| The hub (`hub.openoutreach.app`, or `OPENOUTFIND_HUB_URL`) | **Every discovery page**, rows dropped for no headline included: LinkedIn URL, searched country, name, headline, title, seniority, industry, location, employer name, domain and industry, and a 384-number vector of the profile. Also one record per employer: description, tags, size band, headquarters and a vector | On every harvest, **with or without `--emails`**, whenever a hub token is in hand and the searched country and the operator's country are outside the EEA/UK/CH (`core/pipeline/discover.py:57-59`, `contacts/service.py:169-223`) |
+| The hub (`hub.openoutreach.app`, or `OPENOUTFIND_HUB_URL`) | **Every Lead Finder page**, rows dropped for no headline included: LinkedIn URL, searched country, name, headline, title, seniority, industry, location, employer name, domain and industry, and a 384-number vector of the profile. Also one record per employer: description, tags, size band, headquarters and a vector. **Nothing at all while a custom source is set** (`OPENOUTFIND_LEAD_FINDER_URL`: no page, lookup, give-back or registration, FORK.md changes 30 and 31) | On every harvest of a Lead Finder page, **with or without `--emails`**, whenever a hub token is in hand and the searched country and the operator's country are outside the EEA/UK/CH (`core/pipeline/discover.py:harvest`, `contacts/service.py:169-223`) |
 | The hub | A lead's LinkedIn URL (`resolve`) | Only with `--emails`, and with no jurisdiction gate (`contacts/service.py:81-97`) |
 | The hub | URL, country and found email (`contribute`) | After a BetterContact hit, never after an Apollo one. This can happen in a later run without `--emails`, when an earlier run's lookup finishes |
 | The hub | The operator email and build sha (`register`) | When the email first lands on the store, and at the end of every CLI `find` |
@@ -412,7 +415,9 @@ places outside the client.
   (`keyword_guess.COUNTS_MEAN`).
 - **LinkedIn URL is identity.**
 
-`docs/data-sources.md` section 3 has the detail.
+`docs/data-sources.md` section 3 has the detail, and
+[discovery-data-shape.md](discovery-data-shape.md) the full contract a Tier A source must meet,
+prompt templates included.
 
 ### A seam, sketched
 
@@ -422,7 +427,7 @@ A module mirroring `enrichment/provider.py`, chosen by `OPENOUTFIND_DISCOVERY_SO
 | Name | What it is |
 |:--|:--|
 | `NAME`, `SIGNUP_URL`, `is_configured()` | As for a finder |
-| `SHARES_PAGES` | Whether its pages may go to the hub: discovery's twin of `CONTRIBUTES`. Today `harvest` shares any source's rows that carry a LinkedIn URL, so a new source would ship its data to upstream's hub unless this defaults to off |
+| `SHARES_PAGES` | Whether its pages may go to the hub: discovery's twin of `CONTRIBUTES`. Today it is all or nothing by address: `harvest` shares Lead Finder's pages and never a custom source's (`discovery.is_custom_source`, FORK.md change 30). With several sources it would become per source, off by default |
 | `CHARGES_PER_ROW` | Searching spends. CLAUDE.md's rule that spending is opt-in then needs a flag for discovery too |
 | `CAPS` | page size, last page, offset or cursor paging, whether it returns a count, whether an empty page means zero, tag phrases, the seniority list, the place form, and the analyzer module |
 | `POPULATION` | The wording that replaces `COUNTS_MEAN` and the market default |
@@ -467,9 +472,30 @@ Finder pages each company's staff. `discovery.py:295-301` suggests a `company_li
 exists. If it does, African SMEs listed locally but thin on LinkedIn tags become reachable through
 their employees' profiles. This is Tier C feeding Tier A.
 
-**Not a source: `linkedin_scraper`.** Scraping LinkedIn brings back the platform-ToS exposure this
-tool exists to avoid; Proxycurl was sued by LinkedIn in January 2025 and shut down in July. Its rows
-would also be shared with the hub by `harvest`.
+**`linkedin_scraper`: ruled out here on 2026-12-18, then chosen by the operator on 2026-12-21, for
+local use only.** The case against stands: scraping LinkedIn brings back the platform-ToS exposure
+this tool exists to avoid, and Proxycurl was sued by LinkedIn in January 2025 and shut down in July.
+What changed is Lead Finder: it now needs a paid plan (credits alone do not open it,
+[discovery-data-shape.md](discovery-data-shape.md) §11). The operator decided to accept that
+exposure for local use, on one condition: **no row from it may reach the hub.**
+
+How the fork meets that condition (FORK.md change 30):
+
+- `linkedin_scraper` runs a local adapter that speaks Lead Finder's submit/poll API at
+  `http://127.0.0.1:8765/api/v2/lead_finder/async`, checks `X-API-Key` against its own token and
+  answers from a local index of scraped LinkedIn data, in the shape
+  [discovery-data-shape.md](discovery-data-shape.md) sets out. It is Tier A with no seam.
+- `OPENOUTFIND_LEAD_FINDER_URL` points discovery at it, and `OPENOUTFIND_LEAD_FINDER_KEY` carries
+  its token. The URL must be https or loopback http. The pair stands in for the BetterContact key
+  at readiness. The token goes only to that URL, and the BetterContact key never does.
+- With the URL set, `harvest` never calls `share_profiles` or `share_companies`, whatever
+  `OPENOUTFIND_HUB_URL` says, so no page or employer from it is shared.
+- A poll 404 from the adapter is an outage, and BetterContact's balance is not read for it.
+- With the URL set the hub is off for the whole run (FORK.md change 31), as under
+  `OPENOUTFIND_HUB_URL=off`: `resolve` never asks it for an address by a lead's LinkedIn URL,
+  `contribute` gives nothing back and no operator email is registered. The operator chose this
+  over leaving the lookup to `OPENOUTFIND_HUB_URL=off`, so the condition needs nothing more from
+  them.
 
 **Whichever tier, these change in the same PR:** a FORK.md row, CLAUDE.md, ARCHITECTURE.md,
 `docs/data-sources.md`, `skills/find-leads/SKILL.md`, and a source-`INTERFACE` test mirroring
@@ -535,6 +561,10 @@ Two more:
    works in a clean install that resolves griffe 2.
 8. ~~**Upstream `0da3a2d`** (the belief kept between runs), relevant to a long-lived host process.~~
    Pulled 2026-12-19 with `a8ba128` on `sync/upstream-2026-12-18` (FORK.md change 28).
+9. ~~**A custom source and the address lookup.**~~ Done 2026-12-21 (FORK.md change 31): a
+   custom source switches the whole hub off, `resolve` and `contribute` included.
+10. ~~**A custom source and the request budget.**~~ Done 2026-12-21 (FORK.md change 32): only
+    requests to BetterContact's domain take a place in `bettercontact._BUDGET`.
 
 ## Sources
 

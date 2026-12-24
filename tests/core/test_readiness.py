@@ -142,6 +142,40 @@ class TestAGivenRunIsReady:
 
         assert "contacts store: off" in caplog.text
 
+    @pytest.mark.parametrize("url", ["http://adapter.example.org/api/v2/lead_finder/async",
+                                     "127.0.0.1:8765/api/v2/lead_finder/async",
+                                     "https://adapter.example.org/lf?key=x"])
+    def test_a_lead_finder_url_that_is_not_https_is_bad_config(self, ready, configure, url):
+        """Its key rides every search, so a value that would send it in the clear stops the
+        run — never a quiet fallback to BetterContact."""
+        configure(**{**READY, "lead_finder_url": url, "lead_finder_key": "adapter-token"})
+
+        with pytest.raises(OpenOutFindError) as exc:
+            readiness.check_ready()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+        assert "OPENOUTFIND_LEAD_FINDER_URL" in str(exc.value)
+
+    def test_a_custom_source_is_named_at_info(self, ready, configure, caplog):
+        import logging
+
+        configure(**{**READY, "lead_finder_url": "http://127.0.0.1:8765/api/v2/lead_finder/async",
+                     "lead_finder_key": "adapter-token"})
+
+        with caplog.at_level(logging.INFO):
+            readiness.check_ready()
+
+        assert "discovery: custom source 127.0.0.1 — the hub is off with it" in caplog.text
+        assert "contacts store: off" in caplog.text
+
+    def test_bettercontacts_lead_finder_is_not_named(self, ready, caplog):
+        import logging
+
+        with caplog.at_level(logging.INFO):
+            readiness.check_ready()
+
+        assert "custom source" not in caplog.text
+
     def test_the_uk_is_accepted_as_an_operator_country(self, ready, configure):
         configure(**{**READY, "operator_country_code": "UK"})
 
@@ -213,6 +247,31 @@ class TestItNamesEverythingMissingAtOnce:
 
         assert readiness.missing_variables() == {
             "bettercontact": ["OPENOUTFIND_BETTERCONTACT_API_KEY"]}
+
+    def test_a_custom_source_and_its_key_stand_in_for_the_bettercontact_key(
+            self, ready, configure, monkeypatch):
+        monkeypatch.delenv("OPENOUTFIND_BETTERCONTACT_API_KEY")
+        configure(lead_finder_url="http://127.0.0.1:8765/api/v2/lead_finder/async",
+                  lead_finder_key="adapter-token")
+
+        assert readiness.missing_variables() == {}
+
+    def test_a_custom_source_without_its_key_is_missing_even_with_a_bettercontact_key(
+            self, ready, configure):
+        """The BetterContact key never goes to a custom source, so it cannot stand in for
+        that source's own key."""
+        configure(lead_finder_url="http://127.0.0.1:8765/api/v2/lead_finder/async")
+
+        assert readiness.missing_variables() == {
+            "bettercontact": ["OPENOUTFIND_LEAD_FINDER_KEY"]}
+
+    def test_a_custom_key_without_its_url_is_missing(self, ready, configure):
+        """Nor does a custom source's key go to BetterContact: without its URL it is half a
+        source, not a second BetterContact key."""
+        configure(lead_finder_key="adapter-token")
+
+        assert readiness.missing_variables() == {
+            "bettercontact": ["OPENOUTFIND_LEAD_FINDER_URL"]}
 
     def test_a_fallback_model_without_its_key_is_missing(self, ready, monkeypatch):
         monkeypatch.setenv("OPENOUTFIND_AI_MODEL_2", "google:gemini-flash")

@@ -770,3 +770,39 @@ class TestHubOff:
 
     def test_the_balance_is_unknown_without_asking(self, _no_request):
         assert service.hub_balance() == {"balance": None, "known": False}
+
+
+ADAPTER = "http://127.0.0.1:8765/api/v2/lead_finder/async"
+
+
+class TestACustomSourceSwitchesTheHubOff(TestHubOff):
+    """A custom discovery source is the off switch too: every ``TestHubOff`` case again,
+    with ``OPENOUTFIND_HUB_URL`` blank (upstream's hub) or naming a hub of its own.
+
+    The operator's condition for running one is that nothing it returns reaches a hub, and
+    a lookup or a contribution sends the lead's LinkedIn URL as surely as a page does.
+    """
+
+    @pytest.fixture(autouse=True, params=["", "https://hub.example.org"])
+    def _off(self, configure, request):
+        configure(contacts_api_token="tok", operator_country_code="us",
+                  hub_url=request.param, lead_finder_url=ADAPTER,
+                  lead_finder_key="adapter-token")
+
+    def test_a_bad_hub_url_is_still_bad_config(self, configure):
+        from openoutfind.core.errors import ErrorType, OpenOutFindError
+
+        configure(hub_url="http://hub.example.org")
+
+        with pytest.raises(OpenOutFindError) as exc:
+            service.hub_url()
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+
+
+@pytest.mark.django_db
+def test_the_hub_comes_back_when_the_custom_source_is_unset(configure):
+    configure(contacts_api_token="tok", operator_country_code="us")
+
+    assert service.hub_enabled()
+    assert service.hub_url() == service.DEFAULT_HUB_URL

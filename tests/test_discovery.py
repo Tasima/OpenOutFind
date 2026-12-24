@@ -82,6 +82,57 @@ class TestSearch:
             fetched = discovery.search("k", {}, 200, 0, 1.5)
         assert (fetched.credits_consumed, fetched.credits_left) == (None, None)
 
+    def test_a_custom_source_is_searched_at_its_own_url(self):
+        adapter = "http://127.0.0.1:8765/api/v2/lead_finder/async"
+        with patch(_TRANSPORT, return_value=({"leads": []}, 1.0)) as call:
+            discovery.search("adapter-token", {}, 200, 0, 1.5, url=adapter)
+
+        api_key, url, _, _ = call.call_args.args
+        assert (api_key, url) == ("adapter-token", adapter)
+
+
+# ── where discovery searches ─────────────────────────────────────────
+
+
+class TestLeadFinderUrl:
+    """``OPENOUTFIND_LEAD_FINDER_URL`` — checked the way the hub's address is, since a key
+    rides every call to it."""
+
+    def test_blank_is_bettercontacts_lead_finder(self, configure):
+        config = configure()
+
+        assert discovery.lead_finder_url(config) == discovery.LEAD_FINDER_URL
+        assert discovery.is_custom_source(config) is False
+
+    @pytest.mark.parametrize("url", [
+        "http://127.0.0.1:8765/api/v2/lead_finder/async",
+        "http://localhost:8765/api/v2/lead_finder/async/",
+        "http://[::1]:8765/api/v2/lead_finder/async",
+        "https://adapter.example.org/api/v2/lead_finder/async",
+    ])
+    def test_https_or_http_on_this_machine_is_a_custom_source(self, configure, url):
+        config = configure(lead_finder_url=url)
+
+        assert discovery.lead_finder_url(config) == url.rstrip("/")
+        assert discovery.is_custom_source(config) is True
+
+    @pytest.mark.parametrize("url", [
+        "http://adapter.example.org/api/v2/lead_finder/async",
+        "http://10.0.0.5:8765/api/v2/lead_finder/async",
+        "ftp://127.0.0.1/lf", "127.0.0.1:8765/lf", "https://",
+        "https://adapter.example.org/lf?key=x", "https://adapter.example.org/lf#top",
+    ])
+    def test_anything_else_is_bad_config(self, configure, url):
+        from openoutfind.core.errors import ErrorType, OpenOutFindError
+
+        config = configure(lead_finder_url=url)
+
+        with pytest.raises(OpenOutFindError) as exc:
+            discovery.lead_finder_url(config)
+
+        assert exc.value.error_type == ErrorType.BAD_CONFIG
+        assert "OPENOUTFIND_LEAD_FINDER_URL" in str(exc.value)
+
 
 class TestSourceFieldsFor:
     def test_the_headline_is_not_kept_as_job_title_vocabulary(self):
