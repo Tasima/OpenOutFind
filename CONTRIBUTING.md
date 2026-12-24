@@ -66,6 +66,9 @@ make test                                              # the whole suite
    - The CLI contract (verbs, flags, which flags can spend, export columns, `ErrorType`) has a
      fourth reader, `skills/find-leads/SKILL.md`. Check the plugin with
      `claude plugin validate .claude-plugin/plugin.json`.
+   - What `find --json` writes (the record, the run object, the error object) has a fifth,
+     `openoutfind/contract/find.json`, the example a host in another repository tests its reader
+     against. `tests/core/test_contract.py` fails until it matches the code.
    - If the change makes the fork differ from upstream, add a row to [FORK.md](FORK.md).
 4. **Migrations are generated, never hand-written.**
    - Let the models settle, then run `python manage.py makemigrations` once at the end, then run

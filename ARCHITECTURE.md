@@ -32,6 +32,7 @@ openoutfind/
                      #   client and the two-step buy/check lookup
   crm/               # app (label: outfind_crm) — Lead, Company, Deal
   contacts/          # central contacts-store client (service.py only — no models, not an app)
+  contract/          # find.json — one example of what `find --json` writes, for a host's tests
 ```
 
 Layering: `core` owns orchestration, the ML/discovery/qualify pipeline and the models;
@@ -279,6 +280,19 @@ What a program depends on, and the reason both exist as one place rather than a 
   `Authorization`, so a followed 302 would hand the key to whatever host it named, in clear text if
   that was `http://`. A 30x is `provider_unavailable`. `tests/enrichment/test_redirects.py` proves
   it against two real local servers.
+- **`find --json` has an example a host can test against** (`openoutfind/contract/find.json`). A
+  program in another repository that runs `find --json` as a child process needs something to run
+  its reader over without a model key, a provider or a store. The file holds one `record` (every
+  key of `JSON_FIELDS`, in order) and, under `stderr`, the lines each ending writes: `goal_met` (the
+  run object), `stopped_short` (the run object, then the error object) and `refused` (the error
+  object alone, a run stopped before the job). It is plain data inside the package, so it ships in
+  the wheel and always matches the commit a host pins; read it with
+  `importlib.resources.files("openoutfind").joinpath("contract", "find.json")`.
+  `tests/core/test_contract.py` holds it to the code: the record against a real
+  `export.lead_record`, the run object against what `find._write_run_object` writes, the error
+  object against `format_failure`, every error `type` against `ErrorType`. It promises keys and
+  value kinds, and that a key is only ever added at the end; the wording of a `message` or a
+  `detail` is not part of it.
 
 ## The Run's Narrative (`core/logging.py`, `core/logblock.py`, and the log lines)
 

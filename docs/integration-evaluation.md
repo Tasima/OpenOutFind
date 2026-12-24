@@ -130,7 +130,8 @@ rows = openoutfind.leads()                                  # list[dict], the --
 **Verdict.** Use the Python door in a dedicated worker process that owns one store. For a
 monolith, the command door gives the same data with process isolation. Neither door is a
 versioned contract. The CLI's output is the more stable of the two, because its record "only ever
-adds" and has four readers kept in step (FORK.md rule 8).
+adds" and has four readers kept in step (FORK.md rule 8), plus an example held to the code by a
+test (`openoutfind/contract/find.json`, below).
 
 ### The command door: `outfind find N --json`
 
@@ -148,9 +149,10 @@ What actually comes out (verified, `core/management/commands/find.py:74-76, 236-
     `labels` with `--labels`;
   - **stopped short inside the job, exit 1**: the run object, **then** a second line
     `{"error": {"type", "message", …payload}}`. This covers `goal_unreached`, `*_pending`,
-    `provider_*`, `llm_unavailable`, and `bad_config` from the model;
+    `provider_*`, `llm_unavailable`, `bad_config` from the model and, since FORK.md change 24,
+    `buyer_unclear` and `unanchored`;
   - **failed before the job, exit 1**: the error object only. This covers missing variables, the
-    LLM ping, `--brief`/`--labels`, and `buyer_unclear`/`unanchored` raised mid-run;
+    LLM ping and `--brief`/`--labels`;
   - **usage error**: argparse text, exit 2;
   - **a bug**: a traceback, exit 1.
 - **Third-party noise** can still reach stderr under `--json` (asserted, not observed): Python
@@ -190,6 +192,22 @@ What actually comes out (verified, `core/management/commands/find.py:74-76, 236-
 
 The note's contract-test idea holds. Its fixtures should include a two-object stderr and an
 error-only stderr.
+
+**The fork now ships those fixtures** (FORK.md change 35): `openoutfind/contract/find.json` holds
+one record and the stderr lines of a met goal, a short run and a refused one, and
+`tests/core/test_contract.py` holds it to the code. A client reads it from the installed package,
+so the example always matches the commit it pins:
+
+```python
+from importlib import resources
+import json
+
+example = json.loads(
+    resources.files("openoutfind").joinpath("contract", "find.json").read_text(encoding="utf-8"))
+```
+
+Run the client's own reader over `example["record"]` and each list under `example["stderr"]`. The
+file promises keys and value kinds; the text of a `message` or a `detail` can change.
 
 ### P0 result
 
