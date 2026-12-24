@@ -121,6 +121,21 @@ def test_no_key_reports_no_credential(site_config, configured):
 
 
 @pytest.mark.django_db
+def test_no_key_on_a_custom_source_does_not_say_discovery_is_off(configured, configure):
+    """A custom discovery source brings its own key, so the missing finder key stops the
+    paid lookup alone. Saying discovery is off would send the operator after a key the
+    search never asks for."""
+    configure(lead_finder_url="http://127.0.0.1:8765/api/v2/lead_finder/async",
+              lead_finder_key="adapter-token")
+
+    (item,) = [item for item in status_module.build_status()["blocked"]
+               if item["type"] == ErrorType.NO_CREDENTIAL]
+
+    assert "discovery" not in item["message"].replace("custom discovery source", "")
+    assert "lookup" in item["message"]
+
+
+@pytest.mark.django_db
 def test_zero_credits_with_leads_waiting_is_blocked(site_config, configured, has_key, balance):
     DealFactory(lead=LeadFactory(), state=DealState.READY_TO_FIND_EMAIL)
 
