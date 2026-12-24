@@ -190,9 +190,12 @@ def _store_one(url: str, mark: dict, fit: bool, vector: np.ndarray) -> None:
         Company, Deal, DealState, Lead, Outcome, PendingQualification,
     )
 
+    name = (mark.get("company") or "").strip() or None
     company = Company.from_row(
-        (mark.get("company") or "").strip() or None, None,
-        mark.get("employees_min"), mark.get("employees_max"))
+        name, None, mark.get("employees_min"), mark.get("employees_max"))
+    # A placeholder employer is no employer, so it has no page either.
+    page = None if Company.is_placeholder(name) else (
+        (mark.get("company_linkedin_url") or "").strip() or None)
     lead, _ = Lead.objects.update_or_create(
         profile_url=url,
         defaults={
@@ -202,6 +205,7 @@ def _store_one(url: str, mark: dict, fit: bool, vector: np.ndarray) -> None:
             "full_name": (mark.get("full_name") or "").strip() or None,
             "job_title": (mark.get("title") or "").strip() or None,
             "company": company,
+            "company_linkedin_url": page,
             "marked": True,
         },
     )

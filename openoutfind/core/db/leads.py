@@ -47,12 +47,14 @@ def store_rows(rows: list[dict], country_code: str = "") -> tuple[list, int]:
     contacts-store geo-gate treats conservatively. The row's person fields
     (``person_for``) land as named columns and its employer as a shared ``Company`` row
     (``company_for``) — apart from both the text and the vector, because the export
-    hands them on as fields and a name would only add noise to the embedding.
+    hands them on as fields and a name would only add noise to the embedding. The
+    employer's LinkedIn page (``company_page_for``) lands on the lead itself, since the
+    shared ``Company`` row can stand for two firms of one name.
     """
     from openoutfind.core.ml.embeddings import embed_texts
     from openoutfind.crm.models import Lead
     from openoutfind.discovery import (
-        company_for, person_for, profile_text_for, source_fields_for,
+        company_for, company_page_for, person_for, profile_text_for, source_fields_for,
     )
 
     by_url = {row["contact_linkedin_profile_url"]: row for row in rows
@@ -71,6 +73,7 @@ def store_rows(rows: list[dict], country_code: str = "") -> tuple[list, int]:
             source_fields=source_fields_for(row),
             country_code=country_code,
             company=company_for(row),
+            company_linkedin_url=company_page_for(row),
             **person_for(row),
         )
     return [known[url] for url in by_url], len(fresh)

@@ -93,11 +93,17 @@ RECORD_FIELDS = (
 # employer's LinkedIn band the verdict reads. With them a record carries everything a
 # store needs to take the lead back in as a verdict, so a marked lead can seed a fresh
 # store without the store it was found in.
+#
+# `company_linkedin_url` is the employer's LinkedIn page as this person's own row
+# reported it (`Lead.company_linkedin_url`), for a host that joins a person back to a
+# company it already knows: a small firm often has no website, so `website` cannot do
+# it. No importer reads it, so it is not a CSV column. Last, because the record only adds.
 JSON_FIELDS = RECORD_FIELDS + (
     "profile_text",
     "source_fields",
     "employees_min",
     "employees_max",
+    "company_linkedin_url",
 )
 
 
@@ -140,6 +146,8 @@ def lead_record(deal) -> dict:
         # Null when LinkedIn reported no bound, as on the Company row.
         "employees_min": company.employees_min if company else None,
         "employees_max": company.employees_max if company else None,
+        # The lead's own, whatever Company row it shares. Null when its row reported none.
+        "company_linkedin_url": lead.company_linkedin_url,
     }
 
 

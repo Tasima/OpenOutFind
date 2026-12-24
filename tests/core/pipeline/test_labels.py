@@ -138,6 +138,22 @@ class TestLoad:
         assert (lead.company.name, lead.company.employees_max) == ("Harbour Roastery", 50)
         assert lead.embedding_array is not None
 
+    def test_the_lead_keeps_its_employers_linkedin_page(self):
+        """A record ``find --json`` printed seeds a fresh store with nothing lost."""
+        page = "https://www.linkedin.com/company/harbour-roastery"
+        labels.load([_mark("ada", company_linkedin_url=page), _mark("bob")])
+
+        assert Lead.objects.get(profile_url=_url("ada")).company_linkedin_url == page
+        assert Lead.objects.get(profile_url=_url("bob")).company_linkedin_url is None
+
+    def test_a_placeholder_employers_page_is_not_kept(self):
+        """A mark naming "Self employed" names no company, so it has no company page."""
+        labels.load([_mark("ada", company="Self employed",
+                           company_linkedin_url="https://www.linkedin.com/company/meta")])
+
+        lead = Lead.objects.get(profile_url=_url("ada"))
+        assert lead.company is None and lead.company_linkedin_url is None
+
     def test_the_latest_mark_on_a_url_wins(self):
         labels.load([_mark("ada", "good"), _mark("ada", "not_fit", "too_big")])
 

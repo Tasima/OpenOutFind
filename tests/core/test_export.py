@@ -132,6 +132,31 @@ class TestLeadRecord:
 
         assert record["employees_min"] is None and record["employees_max"] is None
 
+    def test_the_record_carries_the_employers_linkedin_page(self, site_config):
+        """The handle a host joins a person back to a company on: most small firms
+        have no website, so ``website`` cannot do it."""
+        page = "https://www.linkedin.com/company/acme"
+        deal = _deal(site_config, company_linkedin_url=page)
+
+        assert export.lead_record(deal)["company_linkedin_url"] == page
+
+    def test_a_lead_stored_without_a_page_carries_null(self, site_config):
+        assert export.lead_record(_deal(site_config))["company_linkedin_url"] is None
+
+    def test_the_page_is_the_leads_own_whatever_company_row_it_shares(self, site_config):
+        shared = Company.objects.create(key="name:acme bakery", name="Acme Bakery")
+        harare = _deal(site_config, company=shared,
+                       company_linkedin_url="https://www.linkedin.com/company/acme-harare")
+        bulawayo = _deal(site_config, company=shared, email="b@acme.com",
+                         company_linkedin_url="https://www.linkedin.com/company/acme-bulawayo")
+
+        assert export.lead_record(harare)["company_linkedin_url"].endswith("acme-harare")
+        assert export.lead_record(bulawayo)["company_linkedin_url"].endswith("acme-bulawayo")
+
+    def test_the_newest_key_is_the_last(self):
+        """The record only ever adds, and at the end."""
+        assert export.JSON_FIELDS[-1] == "company_linkedin_url"
+
     def test_every_row_carries_when_it_was_qualified(self, site_config):
         """Provenance the file keeps: a caller tells which rows its own call produced by
         comparing against the time it started, and a sequencer imports only what is newer
@@ -212,6 +237,15 @@ class TestWriters:
         assert not {"profile_text", "source_fields", "employees_min", "employees_max"} & set(
             export.RECORD_FIELDS)
         assert "cto at acme" not in stream.getvalue()
+
+    def test_the_employers_linkedin_page_is_no_importers_column(self, site_config):
+        _deal(site_config, company_linkedin_url="https://www.linkedin.com/company/acme")
+        stream = io.StringIO()
+
+        export.write_csv(export.lead_records(), stream)
+
+        assert "company_linkedin_url" not in export.RECORD_FIELDS
+        assert "linkedin.com/company/acme" not in stream.getvalue()
 
     def test_csv_writes_a_missing_field_as_an_empty_cell(self, site_config):
         _deal(site_config, first_name=None)

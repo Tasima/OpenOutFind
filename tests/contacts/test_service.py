@@ -360,6 +360,14 @@ class TestShareProfiles:
         assert "company_description" not in fields
         assert "company_keywords" not in fields
 
+    def test_the_employers_linkedin_page_is_not_attached_to_the_person(self):
+        """The hub gets a company's page on the company record alone, with nobody
+        attached. Storing the page on the lead must not start sending it here."""
+        _config(token="tok")
+        row = _lead_finder_row(company_linkedin_url="https://www.linkedin.com/company/acme")
+        fields = self._share([row]).call_args.kwargs["json"]["profiles"][0]["fields"]
+        assert "company_linkedin_url" not in fields
+
     def test_the_build_rides_on_the_envelope(self):
         _config(token="tok")
         with patch.object(service.version, "commit_sha", return_value="abc123"):

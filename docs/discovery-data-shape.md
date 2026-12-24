@@ -51,7 +51,8 @@ walk._take_in ── refusals, dead, transport artifact, Page row (rows, number,
                                          │
 discover.harvest ── is_live_profile, company cap (company_key_for)
      ├─ db.leads.store_rows ─► crm.Lead  (profile_url, profile_text, embedding,
-     │                                    source_fields, country_code, full_name, job_title)
+     │                                    source_fields, country_code, full_name, job_title,
+     │                                    company_linkedin_url)
      │                       ─► crm.Company (key, name, domain, employees_min/max)
      ├─ core.PageLead (page ↔ lead)
      ├─ contacts.service.share_profiles  (SHARED_FIELDS + vector)    ─► hub
@@ -68,7 +69,7 @@ What each consumer reads afterwards:
 | The walk's vocabulary | the fits' title words and whole tags; every stored person's state | `search_arms.Frontier.load_vocabulary`, `store_snapshot.People` |
 | Belief model | `Search.leads_found` (the count), and the people each page brought | `belief.py`, `store_snapshot.fired_searches` |
 | Company cap and grouping | `Company.key` (domain, or `name:<name>`); the tag list for people with no company | `company_cap.py`, `store_snapshot.company_key` |
-| Export (CSV / JSON Lines) | `full_name`, `job_title`, `Company.name/domain/employees_*`, `profile_text`, `source_fields`, `profile_url` | `core/export.py:lead_record` |
+| Export (CSV / JSON Lines) | `full_name`, `job_title`, `Company.name/domain/employees_*`, `profile_text`, `source_fields`, `profile_url`, `Lead.company_linkedin_url` (JSON only) | `core/export.py:lead_record` |
 | Hub give-back | `SHARED_FIELDS`, `COMPANY_RECORD_FIELDS`, `company_linkedin_url`, `contact_location_country` | `contacts/service.py` |
 
 `Lead.country_code` is not read from the row. It is the market's ISO code, stamped from the
@@ -250,7 +251,7 @@ code takes anything `str()` can render, except where noted.
 | `company_industry` | str, **LinkedIn's industry label** | optional | `TEXT_FIELDS`; the brief templates name market labels (§9.5) | Shorter text, and the brief's industry labels stop helping the verdict |
 | `company_keywords` | **list of str** (or one `", "`-joined string) | strongly expected | `SOURCE_FIELDS` (tag match), the tag vocabulary, the verdict's company tags, company grouping, the hub company record | Never matches a tag search. Composed searches always hold a tag, so the person never feeds one |
 | `company_employees_range_start`, `_end` | int (or an int-like string) | optional | `COMPANY_SIZE_FIELDS` → `Company.employees_min/max`, the verdict's size line, export | The verdict reads "not reported" |
-| `company_linkedin_url` | str | optional | Key of the hub company record (`company_records`) | The employer is not shared with the hub |
+| `company_linkedin_url` | str, at most 200 characters | optional | Key of the hub company record (`company_records`); `company_page_for` → `Lead.company_linkedin_url`, exported as `company_linkedin_url` in the JSON record, as given with the padding removed, and dropped when `company_name` is a placeholder ("Self employed") | The employer is not shared with the hub, and the record's `company_linkedin_url` is null, so a host cannot join the person to a company by it |
 | `company_description` | str | optional | Hub company record and company vector only | — |
 | `company_head_quarters_city`, `_country` | str | optional | Hub company record only | — |
 
