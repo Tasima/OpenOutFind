@@ -1,0 +1,81 @@
+{
+  "about": {
+    "what": "One example of everything `outfind find N --json` writes, for a program in another repository to test its reader against. tests/core/test_contract.py holds it to the code.",
+    "stdout": "JSON Lines: one `record` per line and nothing else. Without --new, the leads the store already holds come first.",
+    "stderr": "With --json and no --debug or --log-level: one JSON object per line, in one of the three shapes under `stderr`. Read it line by line and parse the lines that start with `{`.",
+    "stable": "A key is only ever added, at the end. An error `type` is stable; the text of a `message` or a `detail` is not. Ignore keys you do not know."
+  },
+  "record": {
+    "email": "ada@harbourroastery.example",
+    "first_name": "Ada",
+    "last_name": "Moyo",
+    "company": "Harbour Roastery",
+    "title": "Head of Roasting",
+    "website": "harbourroastery.example",
+    "linkedin_url": "https://www.linkedin.com/in/ada-moyo",
+    "reason": "Runs roasting at a small roastery that buys green coffee direct, which is who the product is for.",
+    "lead_id": 42,
+    "qualified_at": "2026-12-24T09:15:02+00:00",
+    "full_name": "Ada Moyo",
+    "profile_text": "head of roasting at harbour roastery food and beverage manufacturing head of roasting harbour roastery head zimbabwe",
+    "source_fields": {
+      "contact_job_title": "Head of Roasting",
+      "company_keywords": "coffee roasting, specialty coffee",
+      "contact_location_country": "Zimbabwe",
+      "contact_seniority": "head"
+    },
+    "employees_min": 11,
+    "employees_max": 50,
+    "company_linkedin_url": "https://www.linkedin.com/company/harbour-roastery"
+  },
+  "stderr": {
+    "goal_met": [
+      {
+        "goal": {"count": 10, "unit": "leads"},
+        "produced": 10,
+        "reached": true,
+        "stopped_because": null,
+        "detail": null,
+        "next_action": {
+          "type": "print_leads",
+          "message": "12 qualified lead(s) ready.",
+          "unlocks": "a CSV your sequencer imports without column mapping",
+          "leads": 12,
+          "command": "outfind find 0 > leads.csv"
+        },
+        "rows": 12
+      }
+    ],
+    "stopped_short": [
+      {
+        "goal": {"count": 10, "unit": "leads"},
+        "produced": 7,
+        "reached": false,
+        "stopped_because": "goal_unreached",
+        "detail": "7 of 10 leads: nothing left to search",
+        "next_action": {
+          "type": "print_leads",
+          "message": "9 qualified lead(s) ready.",
+          "unlocks": "a CSV your sequencer imports without column mapping",
+          "leads": 9,
+          "command": "outfind find 0 > leads.csv"
+        },
+        "rows": 9
+      },
+      {
+        "error": {
+          "type": "goal_unreached",
+          "message": "7 of 10 leads: nothing left to search"
+        }
+      }
+    ],
+    "refused": [
+      {
+        "error": {
+          "type": "onboarding_incomplete",
+          "message": "this run is missing OPENOUTFIND_PRODUCT_DOCS and OPENOUTFIND_CAMPAIGN_TARGET"
+        }
+      }
+    ]
+  }
+}
