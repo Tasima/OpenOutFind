@@ -53,6 +53,16 @@ class Lead(models.Model):
         "Company", null=True, blank=True, on_delete=models.SET_NULL,
         related_name="leads",
     )
+    # The employer's LinkedIn page as this person's own row reported it: the handle a
+    # host joins a qualified person back to a company on, exported as
+    # ``company_linkedin_url``. **On the lead, not on the Company**: a company with no
+    # domain is keyed on its name, so two firms of one name share a row, and a page kept
+    # there would hand some people the other firm's. Stored as given with the padding
+    # removed; which two addresses name one company is the host's rule. Null means the
+    # row reported none or named a placeholder employer ("Self employed"), and a person
+    # already stored is not given one later.
+    company_linkedin_url = models.CharField(max_length=200, null=True, blank=True,
+                                            default=None)
     # Work email from the enrichment API (BetterContact); null = not found / not yet
     # resolved. Written by the find-email leg once the lead is rank-gated.
     email = models.EmailField(null=True, blank=True, default=None)

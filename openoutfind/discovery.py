@@ -465,6 +465,25 @@ def company_for(row: dict):
         **{field: _count(row.get(key)) for field, key in COMPANY_SIZE_FIELDS.items()})
 
 
+def company_page_for(row: dict) -> str | None:
+    """The employer's LinkedIn page as the row gave it, padding removed. ``None`` if unreported.
+
+    Kept on the ``Lead`` (``company_linkedin_url``) and exported under the same name, for
+    a host that joins a person back to a company it already knows. Deliberately not in
+    ``PERSON_FIELDS``: ``SHARED_FIELDS`` is built from that, and the hub gets a company's
+    page on the company record alone (``company_records``), with nobody attached.
+
+    ``None`` for a placeholder employer ("Self employed") too: the record stapled to it,
+    page included, is some unrelated company's, and a join on it would hand the person
+    that company.
+    """
+    from openoutfind.crm.models import Company
+
+    if Company.is_placeholder(row.get(COMPANY_FIELDS["name"])):
+        return None
+    return _clean(row.get("company_linkedin_url"))
+
+
 def company_key_for(row: dict) -> str:
     """The ``Company.key`` the row's employer is filed under, ``""`` if it names none.
 

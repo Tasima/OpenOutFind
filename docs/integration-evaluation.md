@@ -96,7 +96,7 @@ rows = openoutfind.leads()                                  # list[dict], the --
   - `stopped_because` (`None` when the goal was met, otherwise an `ErrorType`);
   - `detail`, `payload` and `elapsed`;
   - the properties `produced` and `reached`.
-- **`leads()` returns every accepted lead in the store** as the 15-key export record
+- **`leads()` returns every accepted lead in the store** as the 16-key export record
   (`core/export.py`, `JSON_FIELDS`). To get only the leads `find()` just produced, filter on
   `produced_ids`.
 - **What it costs.** `find()` runs `check_ready()` on every call, which:
@@ -137,7 +137,9 @@ adds" and has four readers kept in step (FORK.md rule 8).
 What actually comes out (verified, `core/management/commands/find.py:74-76, 236-253, 339-355`,
 `core/management/base.py:43-67`):
 
-- **stdout**: JSON Lines, one 15-key record per line, ASCII-only, flushed per record.
+- **stdout**: JSON Lines, one 16-key record per line, ASCII-only, flushed per record. The
+  sixteenth, `company_linkedin_url` (FORK.md change 34), is the employer's LinkedIn page as the
+  person's own row reported it: join a person to a company you already hold on it.
   - Without `--new`, it starts with **every lead already in the store**, then streams new ones.
   - With the `emails` unit, one `lead_id` can appear twice.
 - **stderr**, with no `--debug` or `--log-level`:

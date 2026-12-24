@@ -146,7 +146,7 @@ exports — the row carries the person, the company and the reason with a blank 
 | `--keyword-guesses JSON` | Answer a `keyword_guess_pending` stop. Needs `--agent-qualify`; pass it through a quoted heredoc. |
 | `--brief PATH` | A file holding the judging rules — who fits, who does not, which companies look like buyers and are not. Stored as the store's brief, replacing any there, and read by the seed, the anchors and every verdict. Without it `AI_MODEL` writes one the first time a prompt needs it. Write it yourself when you are a stronger model than the judge: the judge then applies your rules to every lead. `status` shows the brief in force. An unreadable or empty file is `bad_config`, before any work. |
 | `--exclude PATH` | A file of LinkedIn URLs, one per line (blank lines ignored). Those profiles are never put up for a verdict — not even as a `qualify_pending` stop — never printed, and never counted toward the goal. URLs match with the host lowercased and the query, fragment and trailing slash dropped. An unreadable file is `bad_config`, before any work. |
-| `--labels PATH` | A customer's marks on leads they were sent, taken in as verdicts so a fresh store starts from them. The file is a JSON array or JSON Lines of objects with `linkedin_url`, `value` (`good`, `not_fit`, `unsure`), `value_reason`, `note` and the person as `find --json` printed them (`profile_text`, `source_fields`, `employees_min`/`employees_max`, `full_name`, `title`, `company`). `good` and `not_fit` + `already_known` train as fits, any other `not_fit` but `gone` as a no-fit with the customer's reason, and `unsure`, blank and `gone` are left out. A marked lead is never judged, printed, counted toward the goal or looked up. A mark with no `profile_text` is listed, not loaded. Marks already in the store are skipped, so pass the flag on every call of a loop; new marks on a store that holds verdicts of its own are `bad_config` (use a new `--db`). Under `--json` the run object carries a `labels` key: `fits`, `no_fits`, `left_out`, `already_in`, `no_profile`. |
+| `--labels PATH` | A customer's marks on leads they were sent, taken in as verdicts so a fresh store starts from them. The file is a JSON array or JSON Lines of objects with `linkedin_url`, `value` (`good`, `not_fit`, `unsure`), `value_reason`, `note` and the person as `find --json` printed them (`profile_text`, `source_fields`, `employees_min`/`employees_max`, `company_linkedin_url`, `full_name`, `title`, `company`). `good` and `not_fit` + `already_known` train as fits, any other `not_fit` but `gone` as a no-fit with the customer's reason, and `unsure`, blank and `gone` are left out. A marked lead is never judged, printed, counted toward the goal or looked up. A mark with no `profile_text` is listed, not loaded. Marks already in the store are skipped, so pass the flag on every call of a loop; new marks on a store that holds verdicts of its own are `bad_config` (use a new `--db`). Under `--json` the run object carries a `labels` key: `fits`, `no_fits`, `left_out`, `already_in`, `no_profile`. |
 
 A run can take a while: each lead is an LLM call, and paid lookups are polled. Give it a generous
 timeout rather than a short one plus a retry — a killed run wastes the work, though nothing already
@@ -247,8 +247,11 @@ what to run for *give me that file again*; there is no `export` verb and none is
 For anything programmatic, prefer `--json` over parsing the CSV. It is **JSON Lines**: one record
 per line on stdout, carrying every CSV column plus `profile_text` — the raw firmographic text the
 qualifier judged on, which is what a sender writes a message from — `source_fields` (the title,
-state, country and company tags, each under its Lead Finder name; `{}` when the store has none)
-and `employees_min`/`employees_max` (the employer's LinkedIn size band, null when unreported).
+state, country and company tags, each under its Lead Finder name; `{}` when the store has none),
+`employees_min`/`employees_max` (the employer's LinkedIn size band, null when unreported) and
+`company_linkedin_url` (the employer's LinkedIn page as the person's own row reported it, null
+when it reported none or the employer is a placeholder such as "Self employed"; join a person to
+a company you already know on this, not on `website`).
 The run's own metadata is one JSON object on stderr, and a run that fell short writes the `{"error": …}`
 object on the line after it, so read stderr line by line:
 

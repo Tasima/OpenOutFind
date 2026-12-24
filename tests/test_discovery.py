@@ -261,6 +261,33 @@ class TestPersonFor:
             "full_name", "job_title"}
 
 
+class TestCompanyPageFor:
+    """The employer's LinkedIn page as the row gave it: the handle a host joins a
+    qualified person back to a company on."""
+
+    def test_reads_the_page_the_row_reports(self):
+        row = {"company_linkedin_url": "https://www.linkedin.com/company/acme"}
+        assert discovery.company_page_for(row) == "https://www.linkedin.com/company/acme"
+
+    def test_only_the_padding_is_removed(self):
+        # Which two addresses name one company is the host's rule, not ours.
+        row = {"company_linkedin_url": "  https://WWW.linkedin.com/company/Acme/  "}
+        assert discovery.company_page_for(row) == "https://WWW.linkedin.com/company/Acme/"
+
+    @pytest.mark.parametrize("row", [{}, {"company_linkedin_url": None},
+                                     {"company_linkedin_url": "   "}])
+    def test_an_unreported_page_is_none(self, row):
+        assert discovery.company_page_for(row) is None
+
+    @pytest.mark.parametrize("name", ["Self employed", "Stealth Startup", "Freelance"])
+    def test_a_placeholder_employer_has_no_page(self, name):
+        """The provider staples some unrelated company's record to "Self employed", its
+        page included, and a host joining on it would hand the person that company."""
+        row = {"company_name": name,
+               "company_linkedin_url": "https://www.linkedin.com/company/meta"}
+        assert discovery.company_page_for(row) is None
+
+
 @pytest.mark.django_db
 class TestCompanyFor:
     def test_creates_the_company_and_keys_it_on_the_domain(self):
